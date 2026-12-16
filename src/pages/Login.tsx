@@ -5,7 +5,9 @@ import { api } from '../lib/api'
 import '../components/site.css'
 
 export function Login() {
+  const [mode, setMode] = useState<'login' | 'register'>('login')
   const [showPassword, setShowPassword] = useState(false)
+  const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -13,19 +15,24 @@ export function Login() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!email.includes('@') || password.length < 6) {
-      setError('Enter a valid email and a password of at least 6 characters.')
+    if (!email.includes('@') || (mode === 'register' && name.trim().length < 2) || password.length < (mode === 'register' ? 8 : 1)) {
+      setError(mode === 'register'
+        ? 'Enter your name, a valid email, and a password of at least 8 characters.'
+        : 'Enter a valid email and password.')
       return
     }
     try {
       setError('')
-      const response = await api<{ accessToken: string; user: { name: string; role: string; email: string } }>('/api/v1/auth/login', {
+      const response = await api<{ accessToken: string; user: { name: string; role: string; email: string } }>(
+        mode === 'register' ? '/api/v1/auth/register' : '/api/v1/auth/login',
+        {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
-      })
+        body: JSON.stringify(mode === 'register' ? { name: name.trim(), email, password } : { email, password }),
+        },
+      )
       localStorage.setItem('khedma_token', response.accessToken)
       localStorage.setItem('khedma_user', JSON.stringify(response.user))
-      navigate(response.user.role === 'USER' ? '/dashboard' : '/dashboard')
+      navigate('/dashboard')
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Unable to log in')
     }
@@ -39,16 +46,22 @@ export function Login() {
       </section>
       <section className="auth-form-section">
         <div className="auth-form-wrap">
-          <div className="auth-heading"><span className="section-kicker">Welcome back</span><h1>Log in to Khedma</h1><p>Manage your bookings and home services.</p></div>
+          <div className="auth-heading"><span className="section-kicker">{mode === 'register' ? 'Join Khedma' : 'Welcome back'}</span><h1>{mode === 'register' ? 'Create your account' : 'Log in to Khedma'}</h1><p>Manage your bookings and home services.</p></div>
           <form onSubmit={submit} noValidate>
+            {mode === 'register' && <label>Your name<input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" /></label>}
             <label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
             <label>Password
-              <div className="password-wrap"><input type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
+              <div className="password-wrap"><input type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
             </label>
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="auth-submit" type="submit">Log in <ArrowRight size={18} /></button>
+            <button className="auth-submit" type="submit">{mode === 'register' ? 'Create account' : 'Log in'} <ArrowRight size={18} /></button>
           </form>
-          <p className="auth-switch">New to Khedma? <Link to="/login">Create an account</Link></p>
+          <p className="auth-switch">
+            {mode === 'register' ? 'Already have an account?' : 'New to Khedma?'}{' '}
+            <button type="button" onClick={() => { setMode(mode === 'register' ? 'login' : 'register'); setError('') }}>
+              {mode === 'register' ? 'Log in' : 'Create an account'}
+            </button>
+          </p>
         </div>
       </section>
     </main>

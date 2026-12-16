@@ -4,6 +4,7 @@ import cors from 'cors'
 import helmet from 'helmet'
 import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
+import crypto from 'crypto'
 import { z } from 'zod'
 import { createServer } from 'http'
 import { Server as SocketServer } from 'socket.io'
@@ -23,16 +24,26 @@ const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
 app.use(helmet())
 app.use(cors({
   origin(origin, callback) {
-    if (
-      !origin ||
-      allowedOrigins.includes(origin) ||
-      origin.endsWith('.vercel.app')
-    ) return callback(null, true)
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true)
     callback(new Error('Origin not allowed by CORS'))
   },
   credentials: true,
 }))
 app.use(express.json({ limit: '1mb' }))
+
+const generalBuckets = new Map<string, { count: number; resetAt: number }>()
+app.use('/api', (req, res, next) => {
+  const key = req.ip || 'unknown'
+  const now = Date.now()
+  const bucket = generalBuckets.get(key)
+  if (!bucket || bucket.resetAt <= now) {
+    generalBuckets.set(key, { count: 1, resetAt: now + 15 * 60_000 })
+    return next()
+  }
+  bucket.count += 1
+  if (bucket.count > 300) return res.status(429).json({ error: 'Too many requests, please try again later' })
+  next()
+})
 
 type AuthUser = { id: string; name: string; email: string; role: Role }
 
@@ -70,6 +81,40 @@ function signToken(user: AuthUser) {
     signingSecret,
     { expiresIn: '15m' },
   )
+}
+
+function readCookie(header: string | undefined, name: string) {
+  if (!header) return undefined
+  const part = header.split(';').map((item) => item.trim()).find((item) => item.startsWith(`${name}=`))
+  return part ? decodeURIComponent(part.slice(name.length + 1)) : undefined
+}
+
+async function issueRefreshToken(userId: string, res: Response) {
+  const refreshToken = crypto.randomBytes(48).toString('base64url')
+  const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex')
+  await prisma.refreshToken.create({
+    data: {
+      tokenHash,
+      userId,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60_000),
+    },
+  })
+  res.cookie('khedma_refresh', refreshToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: 7 * 24 * 60 * 60_000,
+    path: '/api/v1/auth',
+  })
+  return refreshToken
+}
+
+async function revokeRefreshToken(refreshToken: string) {
+  const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex')
+  await prisma.refreshToken.updateMany({
+    where: { tokenHash, revokedAt: null },
+    data: { revokedAt: new Date() },
+  })
 }
 
 function authenticate(req: Request, res: Response, next: NextFunction) {
@@ -132,6 +177,7 @@ app.post('/api/v1/auth/register', async (req, res) => {
     },
   })
   const safeUser: AuthUser = { id: user.id, name: user.name, email: user.email, role: user.role }
+  await issueRefreshToken(user.id, res)
   res.status(201).json({ user: safeUser, accessToken: signToken(safeUser) })
 })
 
@@ -144,7 +190,33 @@ app.post('/api/v1/auth/login', async (req, res) => {
     return res.status(401).json({ error: 'Invalid email or password' })
   }
   const safeUser: AuthUser = { id: user.id, name: user.name, email: user.email, role: user.role }
+  await issueRefreshToken(user.id, res)
   res.json({ user: safeUser, accessToken: signToken(safeUser) })
+})
+
+app.get('/api/v1/auth/me', authenticate, (req, res) => {
+  res.json({ user: req.auth })
+})
+
+app.post('/api/v1/auth/refresh', async (req, res) => {
+  const refreshToken = readCookie(req.headers.cookie, 'khedma_refresh')
+  if (!refreshToken) return res.status(401).json({ error: 'Refresh session required' })
+  const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex')
+  const stored = await prisma.refreshToken.findUnique({ where: { tokenHash }, include: { user: true } })
+  if (!stored || stored.revokedAt || stored.expiresAt <= new Date()) {
+    return res.status(401).json({ error: 'Refresh session expired' })
+  }
+  await prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } })
+  const safeUser: AuthUser = { id: stored.user.id, name: stored.user.name, email: stored.user.email, role: stored.user.role }
+  await issueRefreshToken(stored.user.id, res)
+  res.json({ user: safeUser, accessToken: signToken(safeUser) })
+})
+
+app.post('/api/v1/auth/logout', async (req, res) => {
+  const refreshToken = readCookie(req.headers.cookie, 'khedma_refresh')
+  if (refreshToken) await revokeRefreshToken(refreshToken)
+  res.clearCookie('khedma_refresh', { httpOnly: true, sameSite: 'lax', path: '/api/v1/auth' })
+  res.status(204).send()
 })
 
 app.get('/api/v1/services', async (req, res) => {
@@ -195,6 +267,42 @@ app.get('/api/v1/providers/:id', async (req, res) => {
   })
   if (!provider) return res.status(404).json({ error: 'Provider not found' })
   res.json({ data: provider })
+})
+
+app.get('/api/v1/reviews', async (req, res) => {
+  const querySchema = z.object({
+    page: z.coerce.number().int().positive().default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(10),
+    rating: z.coerce.number().int().min(1).max(5).optional(),
+    search: z.string().trim().max(120).optional(),
+  })
+  const parsed = querySchema.safeParse(req.query)
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid review filters' })
+  const { page, pageSize, rating, search } = parsed.data
+  const where = {
+    ...(rating ? { rating } : {}),
+    ...(search ? {
+      OR: [
+        { comment: { contains: search, mode: 'insensitive' as const } },
+        { service: { name: { contains: search, mode: 'insensitive' as const } } },
+        { user: { name: { contains: search, mode: 'insensitive' as const } } },
+      ],
+    } : {}),
+  }
+  const [data, total] = await Promise.all([
+    prisma.review.findMany({
+      where,
+      include: {
+        user: { select: { name: true } },
+        service: { select: { name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.review.count({ where }),
+  ])
+  res.json({ data, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } })
 })
 
 app.post('/api/v1/bookings', authenticate, authorize('USER', 'ADMIN'), async (req, res) => {
@@ -362,18 +470,41 @@ app.get('/api/v1/admin/dashboard', authenticate, authorize(Role.ADMIN), async (_
     orderBy: { createdAt: 'desc' },
     include: { service: true, user: { select: { id: true, name: true } }, staff: { include: { user: { select: { name: true } } } } },
   })
+  const weekStart = new Date()
+  weekStart.setHours(0, 0, 0, 0)
+  weekStart.setDate(weekStart.getDate() - 6)
+  const weeklyBookings = await prisma.booking.findMany({
+    where: { createdAt: { gte: weekStart } },
+    select: { createdAt: true },
+  })
   res.json({
     metrics: { users, bookings, activeBookings, pendingProviders, reviews },
     recentBookings,
+    weeklyBookings,
   })
 })
 
 app.get('/api/v1/admin/users', authenticate, authorize(Role.ADMIN), async (_req, res) => {
-  const data = await prisma.user.findMany({
-    select: { id: true, name: true, email: true, role: true, createdAt: true },
-    orderBy: { createdAt: 'desc' },
-  })
-  res.json({ data })
+  const page = Math.max(1, Number(_req.query.page || 1))
+  const pageSize = Math.min(100, Math.max(1, Number(_req.query.pageSize || 25)))
+  const role = typeof _req.query.role === 'string' ? _req.query.role : undefined
+  const search = typeof _req.query.search === 'string' ? _req.query.search.trim() : ''
+  const roleValue = role && ['USER', 'STAFF', 'ADMIN'].includes(role) ? role as Role : undefined
+  const where = {
+    ...(roleValue ? { role: roleValue } : {}),
+    ...(search ? { OR: [{ name: { contains: search, mode: 'insensitive' as const } }, { email: { contains: search, mode: 'insensitive' as const } }] } : {}),
+  }
+  const [data, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      select: { id: true, name: true, email: true, role: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.user.count({ where }),
+  ])
+  res.json({ data, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } })
 })
 
 app.patch('/api/v1/admin/providers/:id/verification', authenticate, authorize(Role.ADMIN), async (req, res) => {
@@ -394,12 +525,19 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
 })
 
 io.on('connection', (socket) => {
-  socket.on('join-user', (userId: string) => socket.join(`user:${userId}`))
+  socket.on('join-user', (token: string) => {
+    try {
+      const payload = jwt.verify(token, signingSecret) as jwt.JwtPayload
+      socket.join(`user:${String(payload.sub)}`)
+    } catch {
+      socket.disconnect(true)
+    }
+  })
 })
 
 export { app, httpServer, prisma }
 
-if (require.main === module) {
+if (process.env.VERCEL !== '1') {
   const port = Number(process.env.PORT || 4000)
   httpServer.listen(port, () => console.log(`Khedma API listening on port ${port}`))
 }

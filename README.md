@@ -10,6 +10,10 @@ Khedma is a full-stack home maintenance marketplace for booking vetted cleaning,
 - Socket.IO real-time booking events
 - Vitest and Supertest
 
+## Team documentation
+
+See the [bilingual team guide](docs/TEAM_GUIDE.md) for the editable Markdown source or download the [PDF version](docs/TEAM_GUIDE.pdf). It covers architecture, setup, API and database workflows, testing, deployment, code examples, and the Egyptian Arabic walkthrough.
+
 ## Local development
 
 ```powershell
@@ -35,7 +39,7 @@ All demo accounts use `password123`.
 | Role | Email |
 |---|---|
 | User | user@khedma.demo |
-| Staff | staff@khedma.demo |
+| Staff | provider@khedma.demo |
 | Admin | admin@khedma.demo |
 
 ## Database

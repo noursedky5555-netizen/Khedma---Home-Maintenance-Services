@@ -1,14 +1,9 @@
 import { Bell, CalendarDays, ChevronRight, LogOut, Settings, Star, Wrench } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import '../components/site.css'
-
-const chartData = [
-  { name: 'Mon', bookings: 4 }, { name: 'Tue', bookings: 7 }, { name: 'Wed', bookings: 5 },
-  { name: 'Thu', bookings: 10 }, { name: 'Fri', bookings: 8 }, { name: 'Sat', bookings: 13 }, { name: 'Sun', bookings: 11 },
-]
 
 export function Dashboard() {
   const navigate = useNavigate()
@@ -17,17 +12,53 @@ export function Dashboard() {
   })
   const [bookings, setBookings] = useState<Array<{ id: string; status: string; scheduledAt: string; service: { name: string }; staff?: { user: { name: string } } }>>([])
   const [metrics, setMetrics] = useState({ users: 0, bookings: 0, activeBookings: 0, reviews: 0 })
+  const [chartData, setChartData] = useState<Array<{ name: string; bookings: number }>>([])
   useEffect(() => {
     api<{ data: typeof bookings }>('/api/v1/bookings')
-      .then((response) => setBookings(response.data))
+      .then((response) => {
+        setBookings(response.data)
+        const buckets = Array.from({ length: 7 }, (_, index) => {
+          const date = new Date()
+          date.setHours(0, 0, 0, 0)
+          date.setDate(date.getDate() - (6 - index))
+          const next = new Date(date)
+          next.setDate(next.getDate() + 1)
+          return {
+            name: date.toLocaleDateString(undefined, { weekday: 'short' }),
+            bookings: response.data.filter((booking) => {
+              const created = new Date(booking.scheduledAt)
+              return created >= date && created < next
+            }).length,
+          }
+        })
+        setChartData(buckets)
+      })
       .catch(() => setBookings([]))
     if (user.role === 'ADMIN') {
-      api<{ metrics: typeof metrics }>('/api/v1/admin/dashboard')
-        .then((response) => setMetrics(response.metrics))
+      api<{ metrics: typeof metrics; weeklyBookings: Array<{ createdAt: string }> }>('/api/v1/admin/dashboard')
+        .then((response) => {
+          setMetrics(response.metrics)
+          const buckets = Array.from({ length: 7 }, (_, index) => {
+            const date = new Date()
+            date.setHours(0, 0, 0, 0)
+            date.setDate(date.getDate() - (6 - index))
+            const next = new Date(date)
+            next.setDate(next.getDate() + 1)
+            return {
+              name: date.toLocaleDateString(undefined, { weekday: 'short' }),
+              bookings: response.weeklyBookings.filter((booking) => {
+                const created = new Date(booking.createdAt)
+                return created >= date && created < next
+              }).length,
+            }
+          })
+          setChartData(buckets)
+        })
         .catch(() => undefined)
     }
   }, [user.role])
   const logout = () => {
+    api('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined)
     localStorage.removeItem('khedma_token')
     localStorage.removeItem('khedma_user')
     navigate('/')
@@ -39,7 +70,7 @@ export function Dashboard() {
         <nav aria-label="Dashboard navigation">
           <button className="active"><CalendarDays size={18} />Overview</button>
           <button><Wrench size={18} />{user.role === 'STAFF' ? 'Incoming requests' : 'My bookings'}</button>
-          <button><Star size={18} />Reviews</button>
+          <Link className="dashboard-nav-link" to="/reviews"><Star size={18} />Reviews</Link>
           <button><Settings size={18} />Settings</button>
         </nav>
         <button className="logout" onClick={logout}><LogOut size={18} />Log out</button>
@@ -71,7 +102,7 @@ export function Dashboard() {
             </div>
           </section>
           <section className="next-card">
-            <div className="card-heading"><div><span>Up next</span><h2>Today's booking</h2></div></div>
+            <div className="card-heading"><div><span>Up next</span><h2>Nearest booking</h2></div></div>
             {bookings[0] ? (
               <>
                 <div className="booking-person"><div className="person-avatar">{(bookings[0].staff?.user.name || 'KH').slice(0, 2).toUpperCase()}</div><div><strong>{bookings[0].staff?.user.name || 'Khedma provider'}</strong><small>{bookings[0].status}</small></div><span className="rating"><Star size={13} fill="currentColor" /> 4.9</span></div>

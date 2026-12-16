@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node .github/hooks/check-quality.cjs",
+        "timeoutSec": 300
+      }
+    ]
+  }
+}

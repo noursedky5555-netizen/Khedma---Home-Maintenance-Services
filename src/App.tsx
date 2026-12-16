@@ -1,9 +1,12 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { Dashboard } from './pages/Dashboard'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
 import { Services } from './pages/Services'
+import { Reviews } from './pages/Reviews'
 import { ProtectedRoute } from './components/ProtectedRoute'
+
+const Dashboard = lazy(() => import('./pages/Dashboard').then(({ Dashboard: page }) => ({ default: page })))
 
 export default function App() {
   return (
@@ -11,12 +14,15 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/services" element={<Services />} />
+        <Route path="/reviews" element={<Reviews />} />
         <Route path="/login" element={<Login />} />
         <Route
           path="/dashboard"
           element={
             <ProtectedRoute>
-              <Dashboard />
+              <Suspense fallback={<p role="status">Loading dashboard...</p>}>
+                <Dashboard />
+              </Suspense>
             </ProtectedRoute>
           }
         />

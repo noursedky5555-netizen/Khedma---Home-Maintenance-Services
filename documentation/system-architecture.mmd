@@ -1,0 +1,7 @@
+flowchart LR
+  U[User browser] --> F[React 19 and Vite]
+  F -->|HTTPS REST| V[Vercel Express function]
+  F -->|Socket.IO| V
+  V --> A[JWT, RBAC, Zod]
+  A --> P[Prisma ORM]
+  P --> N[(Neon PostgreSQL)]

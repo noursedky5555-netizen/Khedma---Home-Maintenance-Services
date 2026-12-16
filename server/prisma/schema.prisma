@@ -36,6 +36,7 @@ model User {
   notifications Notification[]
   messages     Message[]      @relation("UserMessages")
   staffProfile StaffProfile?
+  refreshTokens RefreshToken[]
 }
 
 model StaffProfile {
@@ -102,7 +103,7 @@ model Payment {
   bookingId String   @unique
   booking   Booking  @relation(fields: [bookingId], references: [id])
   amount    Decimal  @db.Decimal(10, 2)
-  currency  String   @default("USD")
+  currency  String   @default("EGP")
   provider  String
   status    String
   createdAt DateTime @default(now())
@@ -144,4 +145,16 @@ model Message {
   createdAt DateTime @default(now())
 
   @@index([roomId, createdAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, revokedAt])
 }

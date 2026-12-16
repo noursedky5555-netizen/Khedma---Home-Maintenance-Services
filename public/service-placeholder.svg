@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <rect width="640" height="360" fill="#edf0e8"/>
+  <path d="M248 167v-47l72-53 72 53v47M264 167v-30h112v30" fill="none" stroke="#1f6b57" stroke-linecap="round" stroke-linejoin="round" stroke-width="12"/>
+  <path d="M320 99v53M300 126h40" stroke="#1f6b57" stroke-linecap="round" stroke-width="10"/>
+  <text x="320" y="225" fill="#174e40" font-family="Arial,sans-serif" font-size="24" font-weight="700" text-anchor="middle">Khedma home services</text>
+</svg>

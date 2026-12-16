@@ -1,0 +1,14 @@
+erDiagram
+  User ||--o| StaffProfile : has
+  User ||--o{ Booking : creates
+  User ||--o{ Review : writes
+  User ||--o{ Notification : receives
+  User ||--o{ Message : sends
+  User ||--o{ RefreshToken : owns
+  Category ||--o{ Service : contains
+  StaffProfile }o--o{ Service : offers
+  StaffProfile ||--o{ Booking : assigned
+  Service ||--o{ Booking : requested
+  Service ||--o{ Review : receives
+  Booking ||--o| Payment : has
+  Booking ||--o| Review : receives
