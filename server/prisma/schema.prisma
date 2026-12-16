@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum Role {
+  USER
+  STAFF
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id           String         @id @default(cuid())
+  name         String
+  email        String         @unique
+  passwordHash String
+  phone        String?
+  role         Role           @default(USER)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  bookings     Booking[]
+  reviews      Review[]
+  notifications Notification[]
+  messages     Message[]      @relation("UserMessages")
+  staffProfile StaffProfile?
+}
+
+model StaffProfile {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bio        String?
+  experience Int      @default(0)
+  isVerified Boolean  @default(false)
+  rating     Float    @default(0)
+  services   Service[] @relation("StaffServices")
+  bookings   Booking[]
+}
+
+model Category {
+  id       String    @id @default(cuid())
+  name     String    @unique
+  slug     String    @unique
+  services Service[]
+}
+
+model Service {
+  id          String        @id @default(cuid())
+  name        String
+  description String
+  basePrice   Decimal       @db.Decimal(10, 2)
+  duration    Int
+  categoryId  String
+  category    Category      @relation(fields: [categoryId], references: [id])
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  bookings    Booking[]
+  reviews     Review[]
+  staff       StaffProfile[] @relation("StaffServices")
+
+  @@index([categoryId])
+  @@index([isActive])
+}
+
+model Booking {
+  id          String        @id @default(cuid())
+  userId      String
+  user        User          @relation(fields: [userId], references: [id])
+  serviceId   String
+  service     Service       @relation(fields: [serviceId], references: [id])
+  staffId     String?
+  staff       StaffProfile? @relation(fields: [staffId], references: [id])
+  status      BookingStatus @default(PENDING)
+  scheduledAt DateTime
+  address     String
+  notes       String?
+  total       Decimal       @db.Decimal(10, 2)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  payment     Payment?
+  review      Review?
+
+  @@index([userId, status])
+  @@index([scheduledAt])
+}
+
+model Payment {
+  id        String   @id @default(cuid())
+  bookingId String   @unique
+  booking   Booking  @relation(fields: [bookingId], references: [id])
+  amount    Decimal  @db.Decimal(10, 2)
+  currency  String   @default("USD")
+  provider  String
+  status    String
+  createdAt DateTime @default(now())
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  serviceId String
+  service   Service  @relation(fields: [serviceId], references: [id])
+  bookingId String   @unique
+  booking   Booking  @relation(fields: [bookingId], references: [id])
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  @@index([serviceId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  senderId  String
+  sender    User     @relation("UserMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  body      String
+  roomId    String
+  createdAt DateTime @default(now())
+
+  @@index([roomId, createdAt])
+}
