@@ -33,13 +33,14 @@ The project is a working full-stack foundation, but not every visible or modeled
 |---|---|---|
 | Frontend | React 19, TypeScript, Vite | Single-page web application |
 | Navigation | React Router | Routes for home, service catalog, login, and dashboard |
-| UI | CSS, Lucide React, Recharts | Existing responsive design, icons, and dashboard chart |
+| UI | CSS, Lucide React, Recharts | Existing responsive design, icons, dashboard chart, and global assistant |
 | API | Express 5, TypeScript | JSON endpoints in `server/src/index.ts` |
 | Validation | Zod | Request validation at API route boundaries |
 | Database access | Prisma 6 | Typed data access and schema management |
 | Database | PostgreSQL | Users, services, bookings, messages, and related records |
 | Authentication | JWT and bcryptjs | Bearer access tokens and password hashes |
 | Realtime | Socket.IO | Booking and message events |
+| AI assistant | `@google/genai` | Server-side Gemini conversations constrained by active services |
 | API tests | Vitest and Supertest | HTTP-level tests for Express endpoints |
 | Lint | Oxlint | Existing repository lint command |
 | Hosting/routing | Vercel | Builds the frontend and routes `/api/*` to the Express app |
@@ -68,7 +69,8 @@ Use the versions declared in `package.json` and `server/package.json`; do not in
 │   └── package.json             # API scripts/dependencies
 ├── src/
 │   ├── components/              # Shared React components
-│   ├── data/services.ts         # Frontend home-page service-card content
+│   ├── components/AssistantCharacter.tsx # Global Khedma Assistant launcher/chat
+│   ├── data/services.ts         # Shared service presentation helpers
 │   ├── lib/api.ts               # Shared fetch helper and bearer token
 │   ├── pages/                   # Home, Services, Login, Dashboard
 │   ├── App.tsx                  # React Router routes
@@ -91,6 +93,7 @@ flowchart LR
   Browser -->|production /api/* rewrite| Vercel[Vercel API entry: api/index.ts]
   Vercel --> API
   API -->|Prisma Client| DB[(PostgreSQL)]
+  API -->|Server-side AI request| Gemini[Google Gemini API]
   API -->|Socket.IO events| Browser
 ```
 
@@ -248,6 +251,7 @@ The Express app is defined in `server/src/index.ts`. The Vercel entry point at `
 | `GET /api/v1/reviews` | Search, filter, and paginate public reviews | Public |
 | `GET /api/v1/providers` | List verified providers | Public |
 | `GET /api/v1/providers/:id` | Read provider details | Public |
+| `POST /api/v1/assistant/messages` | Send a validated message and receive a catalog-backed AI reply | Public, rate-limited |
 | `POST /api/v1/bookings` | Create a booking | Authenticated customer/admin |
 | `GET /api/v1/bookings` | List bookings visible to current role/user | Authenticated |
 | `PATCH /api/v1/bookings/:id/status` | Change booking status | Staff/admin, with staff ownership check |
@@ -406,9 +410,10 @@ For team-wide coding conventions, see [`.github/copilot-instructions.md`](../.gi
 ## 15. Current limitations and integration status
 
 - The schema has a generic `Payment` model, but there is no payment provider integration or payment API.
+- The assistant uses `GEMINI_API_KEY` only on the server and keeps conversation context in the active browser session; it does not persist chat history.
 - No Figma project, MCP server, or design-token source is configured.
 - The login page supports login; although the API has a registration endpoint, a complete customer registration UI is not currently present in the inspected routes.
-- The home page displays local service-card data while the catalog fetches API data.
+- The home page and assistant both consume the active service catalog; the assistant only recommends records returned by the API.
 - The root and server Prisma schemas are duplicated and must be kept consistent when relevant.
 - API integration tests require a dedicated database and can create data.
 - There is no formatter script configured.

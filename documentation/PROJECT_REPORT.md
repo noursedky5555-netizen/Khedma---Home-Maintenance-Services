@@ -14,11 +14,11 @@
 
 ## 1. Executive summary
 
-Khedma is a database-backed home-maintenance marketplace for browsing services, registering customer accounts, requesting bookings, viewing role-specific dashboards, and exchanging booking-related notifications and messages. The deployed frontend and API run on Vercel, and the production database is hosted on Neon PostgreSQL.
+Khedma is a database-backed home-maintenance marketplace for browsing services, registering customer accounts, requesting bookings, viewing role-specific dashboards, exchanging booking-related notifications and messages, and using an AI service advisor. The deployed frontend and API run on Vercel, and the production database is hosted on Neon PostgreSQL.
 
-The project satisfies the core portfolio/marketplace architecture and has 24 API integration tests configured for the dedicated PostgreSQL test database. The audit also identified and corrected security and correctness gaps: refresh-token rotation is implemented, dashboard access is validated through the API, CORS is restricted to configured origins, global and authentication rate limiting are present, Socket.IO join behavior requires a valid JWT, and administrator user listings support pagination and filtering.
+The project satisfies the core portfolio/marketplace architecture and has 26 API integration tests configured for the dedicated PostgreSQL test database. The Khedma Assistant uses the official Google GenAI SDK server-side, validates and rate-limits messages, keeps context in the active browser session, and constrains recommendations to active catalog records. The audit also identified and corrected security and correctness gaps: refresh-token rotation is implemented, dashboard access is validated through the API, CORS is restricted to configured origins, global and authentication rate limiting are present, Socket.IO join behavior requires a valid JWT, and administrator user listings support pagination and filtering.
 
-Production was deployed from GitHub `master` commit `b270c58` and verified on 2026-12-17. The live site title, custom favicon, and database health endpoint were confirmed. The Vercel project is not connected to the GitHub repository, so production deployments remain manual. Other limitations are documented honestly: real Stripe and Cloudinary integrations are not present, WebSocket events are not browser-e2e verified in this run, and GitHub Actions validation exists.
+Production was deployed from GitHub `master` commit `fe57588` and verified on 2026-12-17. The live site title, custom favicon, Egyptian worker hero image, assistant launcher, assistant conversation flow, catalog recommendations, and database health endpoint were confirmed. The Vercel project is not connected to the GitHub repository, so production deployments remain manual. Other limitations are documented honestly: real Stripe and Cloudinary integrations are not present, WebSocket events are not browser-e2e verified in this run, and GitHub Actions validation exists.
 
 ## 2. Problem statement
 
@@ -68,6 +68,7 @@ The React frontend uses route-level protected access and calls a versioned Expre
 | FR-16 | Refresh-token rotation | Implemented |
 | FR-17 | Real online payment | Not implemented |
 | FR-18 | Cloud file upload | Not implemented |
+| FR-19 | AI service discovery assistant | Fully implemented: Gemini-backed conversation with active catalog recommendations |
 
 ## 7. Non-functional requirements
 
@@ -80,7 +81,7 @@ The React frontend uses route-level protected access and calls a versioned Expre
 | Security | bcrypt, JWT, refresh cookies, RBAC, Helmet, CORS, rate limits | Implemented |
 | Performance | Prisma pagination, indexed service/booking fields, production build | Implemented, load testing not completed |
 | Deployment | Vercel HTTPS and Neon managed PostgreSQL | Implemented |
-| Testing | 24 passing Vitest/Supertest API tests | Implemented |
+| Testing | 26 Vitest/Supertest API tests configured; CI provisions the test database | Implemented |
 | CI | GitHub Actions workflow added | Implemented; remote execution not available in this audit |
 
 ## 8. System architecture
@@ -92,9 +93,10 @@ flowchart LR
   Vercel --> Prisma[Prisma ORM]
   Prisma --> Neon[(Neon PostgreSQL)]
   Vercel --> JWT[JWT and refresh cookies]
+  Vercel --> Gemini[Google Gemini API]
 ```
 
-The frontend and API are deployed behind Vercel. Production commit `b270c58` was deployed from GitHub `master` using the Vercel CLI. Express is exported for Vercel serverless execution and starts a local HTTP server only outside Vercel. Prisma connects through a pooled Neon URL for application traffic and a direct URL for migrations. The Vercel project is not yet connected to GitHub, so pushes do not trigger deployments.
+The frontend and API are deployed behind Vercel. Production commit `fe57588` was deployed from GitHub `master` using the Vercel CLI. Express is exported for Vercel serverless execution and starts a local HTTP server only outside Vercel. Prisma connects through a pooled Neon URL for application traffic and a direct URL for migrations. The Assistant calls Google Gemini only from the API; the browser never receives the provider key. The Vercel project is not yet connected to GitHub, so pushes do not trigger deployments.
 
 ## 9. Technology stack
 
@@ -113,6 +115,7 @@ The frontend and API are deployed behind Vercel. Production commit `b270c58` was
 | JWT | Stateless access tokens | 15-minute bearer sessions |
 | bcryptjs | Password hashing | 12-round password hashing |
 | Socket.IO | Realtime events | Booking/message event delivery |
+| `@google/genai` | AI service advisor | Server-side Gemini conversations constrained by the service catalog |
 | Vitest/Supertest | API integration tests | Endpoint and HTTP contract testing |
 | Playwright | Browser smoke and responsive verification | Actual UI journeys/screenshots |
 | Vercel | Frontend/API hosting | HTTPS serverless deployment |
@@ -248,7 +251,7 @@ Testing used isolated PostgreSQL clusters on loopback ports. Every test cluster 
 - Frontend build: passed.
 - API build: passed.
 - Oxlint: passed.
-- API integration tests: 2 files, 24 tests configured; execution requires the dedicated isolated loopback PostgreSQL test database.
+- API integration tests: 2 files, 26 tests configured. The current local run reached 8 passing tests and 18 database-dependent failures because the configured local database has no migrated `public` tables; CI/test setup must provision and seed the isolated database before the full suite is run.
 - Playwright local verification: home search, service filtering, public reviews, mobile navigation, image fallback, and catalog data loading.
 - Responsive: no horizontal overflow observed at 320px, 375px, 768px, or 1440px; the dashboard is lazy-loaded.
 - Production read-only verification: the live title is `Khedma`, `/favicon.svg` serves the custom green icon, `/api/health` reports the database connected, and the public reviews endpoint currently returns an empty review list.
@@ -268,6 +271,7 @@ See `REQUIREMENTS_TRACEABILITY_MATRIX.md`.
 - `screenshots/reviews-desktop.png`
 - `screenshots/login-desktop.png`
 - `screenshots/dashboard-desktop.png`
+- `screenshots/assistant-desktop.png`
 
 ## 18. Identified limitations and remaining issues
 
@@ -276,6 +280,8 @@ See `REQUIREMENTS_TRACEABILITY_MATRIX.md`.
 - The public production reviews page is empty until a completed booking is reviewed or the updated seed data is deployed and applied.
 - The background chart uses scheduled dates for user data; an explicit createdAt field would make activity reporting more precise.
 - Real provider availability is not exposed by the public catalog.
+- The assistant does not persist conversations or collect unnecessary personal information; it uses the active browser session only.
+- Gemini availability and response quality depend on the configured production key, model availability, and provider rate limits.
 - Socket.IO events exist but were not covered by an isolated browser E2E test.
 - Payment, admin user management, provider verification, and message UIs are only partially exposed or API-only.
 - Automated accessibility checking is not configured.

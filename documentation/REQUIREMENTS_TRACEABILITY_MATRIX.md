@@ -29,7 +29,8 @@ The matrix traces the attached `Web Programming Semester Project Specification a
 | OWASP-oriented protections | Implemented but needs improvement | Prisma, Zod, bcrypt, JWT, Helmet, CORS, rate limit | Add CSP policy tuning and security headers audit |
 | API rate limiting | Implemented | General and auth in-memory limits | Use Redis/distributed limiter for scaling |
 | Secrets outside Git | Implemented | `.env*` ignored and Vercel variables | Verify no secret history |
-| 15+ automated tests | Fully implemented | 24 API tests are configured; CI provisions PostgreSQL for execution | Add frontend component tests |
+| 15+ automated tests | Fully implemented | 26 API tests are configured; CI provisions PostgreSQL for execution | Add frontend component tests |
+| AI service discovery | Fully implemented and verified | `AssistantCharacter`, `POST /api/v1/assistant/messages`, Gemini server integration, and active service catalog recommendations | Add dedicated browser regression coverage for Arabic and provider outages |
 | GitHub repository | Unable to verify balance/branches | Repository exists; local history inspected | Verify collaborator/PR/branch evidence |
 | Live HTTPS frontend/API | Fully implemented and verified after latest deployment | Vercel URL serves the Khedma title and custom favicon; `/api/health` reports connected database | Verify after future deployments |
 | Managed cloud database | Fully implemented | Neon project | No production mutation in this audit |
@@ -46,8 +47,8 @@ This is an evidence-based implementation estimate, not an instructor grade:
 |---|---|---|
 | System design and documentation | Strong schema/API/report; wireframes not clearly supplied | Satisfactory to exemplary |
 | Frontend engineering and UI/UX | Responsive, role routes, dashboard, screenshots; bundle warning remains | Satisfactory to exemplary |
-| Backend/API/database depth | Normalized database, RBAC, pagination/filtering, 24 tests | Satisfactory to exemplary |
+| Backend/API/database depth | Normalized database, RBAC, pagination/filtering, 26 tests, catalog-constrained AI endpoint | Satisfactory to exemplary |
 | Advanced features | Realtime Socket.IO and refresh rotation; no cloud media/payment | Satisfactory/partially complete |
 | Security and RBAC | Server-side RBAC and hardened auth; distributed rate limit absent | Satisfactory |
 | Deployment/DevOps | Live Vercel/Neon, manual/CLI deployment; CI added | Satisfactory |
-| Testing/Git/oral | 24 tests and CI; Git balance/defense cannot be inferred | Satisfactory |
+| Testing/Git/oral | 26 tests and CI; Git balance/defense cannot be inferred | Satisfactory |

@@ -7,10 +7,11 @@
 | `npm run lint` | Passed | Oxlint completed with no errors or warnings |
 | `npm run build` | Passed | Vite production build completed without chunk warnings |
 | `npm run api:build` | Passed | Express TypeScript build completed |
-| `npm run api:test` | CI-verified; local run requires PostgreSQL | 2 test files, 24 tests are configured; local execution requires the dedicated `khedma_test` database |
+| `npm run api:test` | Blocked locally by missing migrated test schema | 2 test files, 26 tests configured; current run: 8 passed, 18 failed with `P2021` missing-table errors |
 | Favicon | Passed | `/favicon.svg` returned HTTP 200 with SVG content |
 | Image loading/fallback | Passed | Remote hero/catalog images loaded; simulated load failure switched to the local placeholder |
 | UI verification | Passed | Home search, catalog filtering, reviews page, and mobile navigation were exercised |
+| AI assistant smoke test | Passed in production | English AC troubleshooting returned a catalog-backed recommendation card; API key remained server-side |
 
 ## API test isolation
 
@@ -39,7 +40,7 @@ The frontend entry bundle is 287.22 kB (90.71 kB gzip). The dashboard is split i
 
 ## Deployment status
 
-Production was deployed from GitHub `master` commit `b270c58` on 2026-12-17. The deployment reached Ready and the production URL was verified:
+Production was deployed from GitHub `master` commit `fe57588` on 2026-12-17. The deployment reached Ready and the production URL was verified:
 
 - The document title is `Khedma`.
 - `/favicon.svg` serves the custom green Khedma icon.

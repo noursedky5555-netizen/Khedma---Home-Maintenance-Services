@@ -8,6 +8,7 @@ Khedma is a full-stack home maintenance marketplace for booking vetted cleaning,
 - Express API with JWT authentication and role-based access control
 - Prisma with PostgreSQL
 - Socket.IO real-time booking events
+- Google Gemini-powered service assistant with catalog-backed recommendations
 - Vitest and Supertest
 
 ## Team documentation
@@ -44,7 +45,7 @@ All demo accounts use `password123`.
 
 ## Database
 
-Configure `server/.env` with a PostgreSQL connection string. Generate and apply the schema:
+Configure `server/.env` with PostgreSQL connection strings and a private `GEMINI_API_KEY` (the optional `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`). Generate and apply the schema:
 
 ```powershell
 cd server

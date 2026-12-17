@@ -75,10 +75,11 @@ def line(slide, x1, y1, x2, y2, color=LINE, width=1.2):
 
 def image_cover(slide, path, left, top, width, height, name):
     source = Image.open(path).convert("RGB")
-    target_size = (max(1, int(width * 160)), max(1, int(height * 160)))
+    # Render source images at presentation-quality resolution so screenshots remain legible when projected or zoomed.
+    target_size = (max(1, int(width * 300)), max(1, int(height * 300)))
     cropped = ImageOps.fit(source, target_size, method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
-    output = GENERATED / f"{name}.jpg"
-    cropped.save(output, quality=92, optimize=True)
+    output = GENERATED / f"{name}.png"
+    cropped.save(output, format="PNG", optimize=True, compress_level=1)
     slide.shapes.add_picture(str(output), Inches(left), Inches(top), width=Inches(width), height=Inches(height))
 
 
@@ -230,7 +231,7 @@ add_footer(slide, 9)
 # 10 — Trust and security
 slide = new_slide(WHITE)
 add_header(slide, "09 / Trust layer", "The important work is often invisible.", "Security and correctness are enforced at the API boundary, not only in the interface.")
-cards = [("01", "Authentication", "Bcrypt passwords, 15-minute access tokens, and rotated refresh tokens."), ("02", "Authorization", "Server-side RBAC and ownership checks for protected actions."), ("03", "Validation", "Zod schemas, Helmet, CORS restrictions, rate limits, and JSON limits."), ("04", "Verification", "24 API tests, production health checks, and browser smoke coverage.")]
+cards = [("01", "Authentication", "Bcrypt passwords, 15-minute access tokens, and rotated refresh tokens."), ("02", "Authorization", "Server-side RBAC and ownership checks for protected actions."), ("03", "Validation", "Zod schemas, Helmet, CORS restrictions, rate limits, and JSON limits."), ("04", "Verification", "26 configured API tests, production health checks, and browser smoke coverage.")]
 for index, (num, title_value, body) in enumerate(cards):
     left = 0.6 + (index % 2) * 6.25
     top = 2.2 + (index // 2) * 2.05

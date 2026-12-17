@@ -97,7 +97,11 @@ def render_mermaid(source_text, output_path):
         draw.rounded_rectangle((left, top, left + card_width, top + card_height), radius=18, fill="#e8f4ed", outline="#176a55", width=4)
         lines = textwrap.wrap(label, width=28)[:3]
         draw.multiline_text((left + card_width // 2, top + card_height // 2), "\n".join(lines), fill="#25332d", anchor="mm", align="center", font=font, spacing=6)
-    canvas.save(output_path)
+    # Keep diagrams crisp in the PDF and presentation exports. The drawing is
+    # intentionally upscaled with a high-quality filter after layout so labels
+    # remain readable when the source is zoomed or projected.
+    canvas = canvas.resize((width * 3, height * 3), PilImage.Resampling.LANCZOS)
+    canvas.save(output_path, format="PNG", optimize=True)
 
 
 def append_report_image(story, image_path, caption):
@@ -143,6 +147,7 @@ story = [
 
 lines = source.splitlines()
 index = 0
+diagram_count = 0
 in_code = False
 code_language = ""
 code_lines = []
@@ -154,9 +159,10 @@ while index < len(lines):
             if code_language.lower() == "mermaid":
                 generated_dir = base / "generated"
                 generated_dir.mkdir(exist_ok=True)
-                diagram_path = generated_dir / f"diagram-{len(list(generated_dir.glob('diagram-*.png'))):02d}.png"
+                diagram_path = generated_dir / f"diagram-{diagram_count:02d}.png"
                 render_mermaid(code_text, diagram_path)
                 append_report_image(story, diagram_path, "Rendered Mermaid diagram")
+                diagram_count += 1
             else:
                 story.append(Paragraph(html.escape(code_text).replace("\n", "<br/>"), styles["CodeKhedma"]))
             story.append(Spacer(1, 4))

@@ -51,9 +51,9 @@ From the repository root, use the authenticated Vercel CLI:
 vercel deploy --prod --project khedma-home-maintenance
 ```
 
-The production site was deployed from GitHub `master` commit `b270c58` on
+The production site was deployed from GitHub `master` commit `fe57588` on
 2026-12-17. The site title, custom favicon, and `GET /api/health` were verified
-after deployment.
+after deployment. The assistant launcher, Gemini-backed reply, and service recommendation card were also verified in production.
 
 The Vercel project is not connected to its GitHub repository, so pushes do not
 deploy automatically. To enable automatic deployments, open the Vercel project
