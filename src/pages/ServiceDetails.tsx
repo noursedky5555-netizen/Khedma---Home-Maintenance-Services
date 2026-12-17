@@ -32,6 +32,20 @@ export function ServiceDetails() {
   const [service, setService] = useState<ServiceDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [requestOpen, setRequestOpen] = useState(false)
+  const [fullName, setFullName] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('khedma_user') || '{}').name || '' } catch { return '' }
+  })
+  const [email, setEmail] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('khedma_user') || '{}').email || '' } catch { return '' }
+  })
+  const [phone, setPhone] = useState('')
+  const [scheduledAt, setScheduledAt] = useState('')
+  const [address, setAddress] = useState('')
+  const [notes, setNotes] = useState('')
+  const [bookingError, setBookingError] = useState('')
+  const [bookingStatus, setBookingStatus] = useState('')
+  const [bookingPending, setBookingPending] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -40,6 +54,38 @@ export function ServiceDetails() {
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to load service details'))
       .finally(() => setLoading(false))
   }, [id])
+
+  const submitRequest = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!service) return
+    if (!localStorage.getItem('khedma_token')) {
+      setBookingError('Please log in or create an account before submitting a booking request.')
+      return
+    }
+    const requestedDate = new Date(scheduledAt)
+    if (!Number.isFinite(requestedDate.getTime()) || requestedDate <= new Date()) {
+      setBookingError('Choose a future date and time for your booking.')
+      return
+    }
+    setBookingError('')
+    setBookingStatus('')
+    setBookingPending(true)
+    try {
+      await api('/api/v1/bookings', {
+        method: 'POST',
+        body: JSON.stringify({ serviceId: service.id, scheduledAt: requestedDate.toISOString(), address, notes: `${fullName} | ${email} | ${phone}${notes ? ` | ${notes}` : ''}` }),
+      })
+      setBookingStatus('Your request was submitted successfully. We will contact you to confirm the appointment.')
+      setRequestOpen(false)
+      setScheduledAt('')
+      setAddress('')
+      setNotes('')
+    } catch (reason) {
+      setBookingError(reason instanceof Error ? reason.message : 'Unable to submit this booking request')
+    } finally {
+      setBookingPending(false)
+    }
+  }
 
   if (loading) {
     return <div className="page"><Navbar /><main className="service-detail-page"><p role="status">Loading service details...</p></main></div>
@@ -73,7 +119,22 @@ export function ServiceDetails() {
               <div className="service-publisher-heading"><UserRound size={20} /><div><span className="section-kicker">Published by</span><h2 id="publisher-title">{publisher?.user.name || 'Khedma catalog'}</h2></div></div>
               {publisher ? <><p>{publisher.bio || 'Verified home-service professional on Khedma.'}</p><div className="publisher-facts"><span><ShieldCheck size={16} /> {publisher.isVerified ? 'Verified publisher' : 'Publisher pending verification'}</span>{publisher.experience !== null && <span>{publisher.experience} years experience</span>}<span>{Number(publisher.rating).toFixed(1)} / 5 rating</span></div></> : <p>This service is available in the Khedma catalog and is awaiting a verified publisher.</p>}
             </section>
-            <div className="service-detail-actions"><Link className="booking-submit" to={`/services?service=${service.id}`}><CalendarCheck size={18} /> Request this service</Link></div>
+            <div className="service-detail-actions"><button className="booking-submit" type="button" onClick={() => { setRequestOpen(true); setBookingError(''); setBookingStatus('') }}><CalendarCheck size={18} /> Request this service</button></div>
+            {bookingStatus && <p className="booking-status" role="status">{bookingStatus}</p>}
+            {requestOpen && <section className="booking-form-card service-detail-request" aria-labelledby="service-request-title">
+              <div className="booking-form-heading"><div><span className="section-kicker">Request details</span><h2 id="service-request-title">Book {service.name}</h2></div><button className="booking-close" type="button" onClick={() => setRequestOpen(false)}>Close</button></div>
+              {!localStorage.getItem('khedma_token') && <p className="booking-login-hint">You can fill out the request, but you must <Link to="/login">log in or create an account</Link> before submitting.</p>}
+              <form className="booking-form" onSubmit={submitRequest}>
+                <label>Full name<input value={fullName} onChange={(event) => setFullName(event.target.value)} minLength={2} required /></label>
+                <label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+                <label>Phone number<input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} minLength={7} required /></label>
+                <label>Preferred date and time<input type="datetime-local" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} required /></label>
+                <label>Service address<input value={address} onChange={(event) => setAddress(event.target.value)} minLength={5} maxLength={240} required /></label>
+                <label>Additional notes (optional)<textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1000} rows={3} /></label>
+                {bookingError && <p className="form-error" role="alert">{bookingError}</p>}
+                <button className="booking-submit" type="submit" disabled={bookingPending}>{bookingPending ? 'Submitting request...' : 'Submit request'}</button>
+              </form>
+            </section>}
           </section>
         </div>
       </main>
