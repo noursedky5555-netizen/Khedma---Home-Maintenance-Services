@@ -41,7 +41,12 @@ export function Services() {
     api<{ data: CatalogService[] }>('/api/v1/services?pageSize=50')
       .then((response) => {
         if (!Array.isArray(response.data)) throw new Error('Invalid services response')
-        setApiServices(response.data)
+        const uniqueServices = new Map<string, CatalogService>()
+        for (const service of response.data) {
+          const current = uniqueServices.get(service.name)
+          if (!current || Number(service.basePrice) < Number(current.basePrice)) uniqueServices.set(service.name, service)
+        }
+        setApiServices(Array.from(uniqueServices.values()))
       })
       .catch((error: unknown) => {
         setLoadError(error instanceof Error ? error.message : 'Unable to load services')
@@ -182,7 +187,7 @@ export function Services() {
           {filtered.map((service) => (
             <article className="catalog-card" key={service.id}>
               <Link className="catalog-card-image-link" to={`/services/${service.id}`} aria-label={`View details for ${service.name}`}>
-                <img {...getServiceImage(service.category.slug)} width="600" height="400" loading="lazy" decoding="async" onError={handleServiceImageError} />
+                <img {...getServiceImage(service.category.slug, service.name)} width="600" height="400" loading="lazy" decoding="async" onError={handleServiceImageError} />
               </Link>
               <div>
                 <span className="catalog-category">{service.category.name}</span>

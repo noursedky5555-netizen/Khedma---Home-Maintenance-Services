@@ -58,7 +58,7 @@ export function ServiceDetails() {
         <Link className="service-detail-back" to="/services"><ArrowLeft size={16} /> Back to all services</Link>
         <div className="service-detail-layout">
           <div>
-            <img className="service-detail-image" {...getServiceImage(service.category.slug)} width="900" height="600" onError={handleServiceImageError} />
+            <img className="service-detail-image" {...getServiceImage(service.category.slug, service.name)} width="900" height="600" onError={handleServiceImageError} />
           </div>
           <section className="service-detail-copy" aria-labelledby="service-detail-title">
             <div className="service-detail-badges"><span className="catalog-category">{service.category.name}</span><span className={service.isActive ? 'service-status active' : 'service-status'}>{service.isActive ? 'Available' : 'Unavailable'}</span></div>

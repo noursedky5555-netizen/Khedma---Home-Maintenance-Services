@@ -42,23 +42,32 @@ async function main() {
   const categoryMap = await prisma.category.findMany()
   const bySlug = new Map(categoryMap.map((category) => [category.slug, category]))
 
-  await prisma.service.createMany({
-    data: [
-      { name: 'Deep home cleaning', description: 'Room-by-room cleaning with kitchen and bathroom detailing.', basePrice: 45, duration: 180, categoryId: bySlug.get('cleaning')!.id },
-      { name: 'AC repair & maintenance', description: 'Diagnosis, filter cleaning, gas check and performance tune-up.', basePrice: 38, duration: 120, categoryId: bySlug.get('ac-cooling')!.id },
-      { name: 'Electrical repairs', description: 'Safe repairs for outlets, switches, fixtures and circuit issues.', basePrice: 32, duration: 90, categoryId: bySlug.get('electrical')!.id },
-      { name: 'Plumbing services', description: 'Leak repairs, fixture fitting, unclogging and water pressure fixes.', basePrice: 35, duration: 120, categoryId: bySlug.get('plumbing')!.id },
-      { name: 'Interior painting', description: 'Clean wall preparation and premium interior painting.', basePrice: 140, duration: 480, categoryId: bySlug.get('painting')!.id },
-      { name: 'Handyman services', description: 'Furniture assembly, mounting, minor repairs and odd jobs.', basePrice: 28, duration: 180, categoryId: bySlug.get('handyman')!.id },
-    ],
-    skipDuplicates: true,
-  })
+  const services = [
+    { name: 'Deep home cleaning', description: 'Room-by-room cleaning with kitchen and bathroom detailing.', basePrice: 45, duration: 180, categoryId: bySlug.get('cleaning')!.id },
+    { name: 'Move-in and move-out cleaning', description: 'Detailed cleaning for empty homes before moving in or handing over keys.', basePrice: 75, duration: 240, categoryId: bySlug.get('cleaning')!.id },
+    { name: 'Sofa and carpet cleaning', description: 'Deep extraction cleaning for sofas, rugs and high-traffic carpets.', basePrice: 60, duration: 120, categoryId: bySlug.get('cleaning')!.id },
+    { name: 'AC repair & maintenance', description: 'Diagnosis, filter cleaning, gas check and performance tune-up.', basePrice: 38, duration: 120, categoryId: bySlug.get('ac-cooling')!.id },
+    { name: 'AC installation', description: 'Professional split-unit installation with alignment, testing and cleanup.', basePrice: 350, duration: 180, categoryId: bySlug.get('ac-cooling')!.id },
+    { name: 'Electrical repairs', description: 'Safe repairs for outlets, switches, fixtures and circuit issues.', basePrice: 32, duration: 90, categoryId: bySlug.get('electrical')!.id },
+    { name: 'Lighting and switch installation', description: 'Install ceiling lights, wall fixtures, dimmers and replacement switches.', basePrice: 45, duration: 90, categoryId: bySlug.get('electrical')!.id },
+    { name: 'Plumbing services', description: 'Leak repairs, fixture fitting, unclogging and water pressure fixes.', basePrice: 35, duration: 120, categoryId: bySlug.get('plumbing')!.id },
+    { name: 'Water heater repair', description: 'Inspection and repair for common electric water-heater faults and leaks.', basePrice: 80, duration: 120, categoryId: bySlug.get('plumbing')!.id },
+    { name: 'Interior painting', description: 'Clean wall preparation and premium interior painting.', basePrice: 140, duration: 480, categoryId: bySlug.get('painting')!.id },
+    { name: 'Wall repair and painting', description: 'Patch cracks, smooth damaged surfaces and refresh a single room.', basePrice: 95, duration: 300, categoryId: bySlug.get('painting')!.id },
+    { name: 'Handyman services', description: 'Furniture assembly, mounting, minor repairs and odd jobs.', basePrice: 28, duration: 180, categoryId: bySlug.get('handyman')!.id },
+    { name: 'Furniture assembly and mounting', description: 'Assemble flat-pack furniture and securely mount shelves, mirrors and TVs.', basePrice: 55, duration: 120, categoryId: bySlug.get('handyman')!.id },
+  ]
+  for (const service of services) {
+    const existing = await prisma.service.findFirst({ where: { name: service.name, categoryId: service.categoryId } })
+    if (!existing) await prisma.service.create({ data: service })
+  }
 
-  const cleaning = await prisma.service.findFirst({ where: { name: 'Deep home cleaning' } })
-  if (cleaning) {
+  const catalogServices = await prisma.service.findMany({ where: { name: { in: services.map((service) => service.name) } }, select: { id: true, name: true, basePrice: true } })
+  const cleaning = catalogServices.find((service) => service.name === 'Deep home cleaning')
+  if (catalogServices.length) {
     await prisma.staffProfile.update({
       where: { id: provider.id },
-      data: { services: { connect: [{ id: cleaning.id }] } },
+      data: { services: { connect: catalogServices.map((service) => ({ id: service.id })) } },
     })
   }
 

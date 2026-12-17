@@ -33,7 +33,12 @@ export function Home() {
     api<{ data: HomeService[] }>('/api/v1/services?pageSize=4')
       .then((response) => {
         if (!Array.isArray(response.data)) throw new Error('Invalid services response')
-        setServices(response.data)
+        const uniqueServices = new Map<string, HomeService>()
+        for (const service of response.data) {
+          const current = uniqueServices.get(service.name)
+          if (!current || Number(service.basePrice) < Number(current.basePrice)) uniqueServices.set(service.name, service)
+        }
+        setServices(Array.from(uniqueServices.values()).slice(0, 4))
       })
       .catch((error: unknown) => {
         setServicesError(error instanceof Error ? error.message : 'Unable to load services')
@@ -104,7 +109,7 @@ export function Home() {
             {!servicesLoading && !servicesError && services.length === 0 && <p role="status">No services are available yet.</p>}
             {services.map((service) => (
               <Link className="service-card" to={`/services/${service.id}`} key={service.id}>
-                <div className="card-image"><img {...getServiceImage(service.category.slug)} width="600" height="400" loading="lazy" decoding="async" onError={handleServiceImageError} /><span>{service.category.name}</span></div>
+                <div className="card-image"><img {...getServiceImage(service.category.slug, service.name)} width="600" height="400" loading="lazy" decoding="async" onError={handleServiceImageError} /><span>{service.category.name}</span></div>
                 <div className="card-body">
                   <h3>{service.name}</h3>
                   <p>{service.description}</p>
