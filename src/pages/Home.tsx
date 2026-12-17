@@ -78,8 +78,8 @@ export function Home() {
           <div className="hero-visual">
             <div className="photo-frame">
               <img
-                src="https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=900&q=75"
-                alt="Professional technician working in a home"
+                src="/egyptian-worker.svg"
+                alt="Egyptian Khedma maintenance worker checking a home air conditioner"
                 width="900"
                 height="900"
                 fetchPriority="high"

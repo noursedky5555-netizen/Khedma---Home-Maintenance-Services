@@ -20,6 +20,8 @@ function EngineerIcon({ small = false }: { small?: boolean }) {
     <circle cx="31" cy="39" r="1.7" fill="#17202a" /><circle cx="41" cy="39" r="1.7" fill="#17202a" />
     <path d="M32 46c2 2 6 2 8 0" stroke="#8d4d43" strokeWidth="2" fill="none" strokeLinecap="round" />
     <path d="M23 54c4-4 22-4 26 0l5 8H18l5-8Z" fill="#1f6b57" />
+    <path d="M28 53H44V58H28Z" fill="#CE3E3E" /><path d="M28 58H44V62H28Z" fill="#F7F8F5" />
+    <circle cx="50" cy="53" r="5" fill="#CE3E3E" /><path d="M50 49V57M46 53H54" stroke="#F7F8F5" strokeWidth="1.5" /><path d="M50 53H54" stroke="#111827" strokeWidth="1.5" />
     <path d="M36 53v9M29 56h14" stroke="#f2b84b" strokeWidth="2" />
   </svg>
 }
