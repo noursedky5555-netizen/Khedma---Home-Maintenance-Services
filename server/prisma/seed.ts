@@ -1,8 +1,10 @@
 import 'dotenv/config'
-import { PrismaClient, Role, BookingStatus } from '@prisma/client'
+import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 
 const prisma = new PrismaClient()
+const Role = { ADMIN: 'ADMIN', USER: 'USER', STAFF: 'STAFF' } as const
+const BookingStatus = { CONFIRMED: 'CONFIRMED', COMPLETED: 'COMPLETED' } as const
 
 async function main() {
   const passwordHash = await bcrypt.hash('password123', 12)
