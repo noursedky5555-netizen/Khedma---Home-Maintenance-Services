@@ -19,6 +19,7 @@ type CatalogService = {
 export function Services() {
   const [searchParams] = useSearchParams()
   const searchFromUrl = searchParams.get('search') || ''
+  const serviceFromUrl = searchParams.get('service') || ''
   const [category, setCategory] = useState('All')
   const [queryState, setQueryState] = useState(() => ({ source: searchFromUrl, value: searchFromUrl }))
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -47,6 +48,16 @@ export function Services() {
       })
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    if (!serviceFromUrl) return
+    const requestedService = apiServices.find((service) => service.id === serviceFromUrl)
+    if (requestedService) {
+      setSelectedService(requestedService)
+      setBookingError('')
+      setBookingStatus('')
+    }
+  }, [apiServices, serviceFromUrl])
   const categories = ['All', ...Array.from(new Set(apiServices.map((service) => service.category.name)))]
   const filtered = useMemo(() => {
     const matches = apiServices.filter((service) =>
@@ -170,10 +181,12 @@ export function Services() {
           {loadError && <p className="form-error" role="alert">{loadError}</p>}
           {filtered.map((service) => (
             <article className="catalog-card" key={service.id}>
-              <img {...getServiceImage(service.category.slug)} width="600" height="400" loading="lazy" decoding="async" onError={handleServiceImageError} />
+              <Link className="catalog-card-image-link" to={`/services/${service.id}`} aria-label={`View details for ${service.name}`}>
+                <img {...getServiceImage(service.category.slug)} width="600" height="400" loading="lazy" decoding="async" onError={handleServiceImageError} />
+              </Link>
               <div>
                 <span className="catalog-category">{service.category.name}</span>
-                <h2>{service.name}</h2>
+                <h2><Link className="catalog-card-title-link" to={`/services/${service.id}`}>{service.name}</Link></h2>
                 <p>{service.description}</p>
                 <div className="catalog-meta"><strong>From {formatEgp(service.basePrice)}</strong><span>{service.duration} min</span></div>
                 <button onClick={() => {

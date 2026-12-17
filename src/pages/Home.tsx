@@ -103,7 +103,7 @@ export function Home() {
             {servicesLoading && <p role="status">Loading services...</p>}
             {!servicesLoading && !servicesError && services.length === 0 && <p role="status">No services are available yet.</p>}
             {services.map((service) => (
-              <Link className="service-card" to="/services" key={service.id}>
+              <Link className="service-card" to={`/services/${service.id}`} key={service.id}>
                 <div className="card-image"><img {...getServiceImage(service.category.slug)} width="600" height="400" loading="lazy" decoding="async" onError={handleServiceImageError} /><span>{service.category.name}</span></div>
                 <div className="card-body">
                   <h3>{service.name}</h3>

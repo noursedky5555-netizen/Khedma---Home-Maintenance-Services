@@ -232,7 +232,7 @@ app.get('/api/v1/services', async (req, res) => {
   const [data, total] = await Promise.all([
     prisma.service.findMany({
       where,
-      include: { category: true, staff: { include: { user: true }, where: { isVerified: true } } },
+      include: { category: true, staff: { where: { isVerified: true }, select: { id: true, bio: true, experience: true, isVerified: true, rating: true, user: { select: { id: true, name: true } } } } },
       orderBy: { name: 'asc' },
       skip: (page - 1) * pageSize,
       take: pageSize,
@@ -240,6 +240,18 @@ app.get('/api/v1/services', async (req, res) => {
     prisma.service.count({ where }),
   ])
   res.json({ data, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } })
+})
+
+app.get('/api/v1/services/:id', async (req, res) => {
+  const service = await prisma.service.findUnique({
+    where: { id: routeParam(req.params.id) },
+    include: {
+      category: true,
+      staff: { where: { isVerified: true }, select: { id: true, bio: true, experience: true, isVerified: true, rating: true, user: { select: { id: true, name: true } } } },
+    },
+  })
+  if (!service) return res.status(404).json({ error: 'Service not found' })
+  res.json({ data: service })
 })
 
 app.get('/api/v1/providers', async (req, res) => {
