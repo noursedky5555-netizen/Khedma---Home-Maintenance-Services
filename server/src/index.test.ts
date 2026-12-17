@@ -33,6 +33,12 @@ describe('Khedma API', () => {
     expect(response.body.data.length).toBeGreaterThan(0)
   })
 
+  it('rejects invalid assistant messages before calling the AI provider', async () => {
+    const response = await request(app).post('/api/v1/assistant/messages').send({ message: '' })
+    expect(response.status).toBe(400)
+    expect(response.body.error).toContain('message')
+  })
+
   it('returns paginated public reviews', async () => {
     const response = await request(app).get('/api/v1/reviews?page=1&pageSize=2')
     expect(response.status).toBe(200)
@@ -50,12 +56,12 @@ describe('Khedma API', () => {
         userId: booking.userId,
         serviceId: booking.serviceId,
         rating: 5,
-        comment: 'Excellent, on-time service with careful attention to detail.',
+        comment: 'Codex review marker: careful attention to detail.',
       },
-      update: { rating: 5, comment: 'Excellent, on-time service with careful attention to detail.' },
+      update: { rating: 5, comment: 'Codex review marker: careful attention to detail.' },
     })
 
-    const response = await request(app).get('/api/v1/reviews?search=attention%20to%20detail')
+    const response = await request(app).get('/api/v1/reviews?search=Codex%20review%20marker')
     expect(response.status).toBe(200)
     expect(response.body.data).toHaveLength(1)
     expect(response.body.data[0].user.name).toBe(booking.user.name)
@@ -174,4 +180,29 @@ describe('Khedma API', () => {
     expect(response.status).toBe(200)
     expect(Array.isArray(response.body.data)).toBe(true)
   })
+
+  it('routes unassigned requests to matching providers and lets them claim the request', async () => {
+    const customerLogin = await login('user@khedma.demo')
+    const providerLogin = await login('provider@khedma.demo')
+    const providerUser = await testPrisma.user.findUnique({ where: { email: 'provider@khedma.demo' } })
+    const provider = providerUser ? await testPrisma.staffProfile.findUnique({ where: { userId: providerUser.id }, include: { services: true } }) : null
+    const service = provider?.services[0]
+    if (!service) throw new Error('Provider test requires a service assignment')
+    const scheduledAt = new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString()
+    const created = await request(app).post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${customerLogin.body.accessToken}`)
+      .send({ serviceId: service.id, scheduledAt, address: '99 Provider Queue Street' })
+    expect(created.status).toBe(201)
+    const providerNotifications = await request(app).get('/api/v1/notifications')
+      .set('Authorization', `Bearer ${providerLogin.body.accessToken}`)
+    expect(providerNotifications.body.data.some((notification: { title: string }) => notification.title === 'New service request')).toBe(true)
+    const providerBookings = await request(app).get('/api/v1/bookings')
+      .set('Authorization', `Bearer ${providerLogin.body.accessToken}`)
+    expect(providerBookings.body.data.some((booking: { id: string }) => booking.id === created.body.data.id)).toBe(true)
+    const claimed = await request(app).patch(`/api/v1/bookings/${created.body.data.id}/status`)
+      .set('Authorization', `Bearer ${providerLogin.body.accessToken}`)
+      .send({ status: 'CONFIRMED' })
+    expect(claimed.status).toBe(200)
+    expect(claimed.body.data.staffId).toBe(provider.id)
+  }, 30000)
 })

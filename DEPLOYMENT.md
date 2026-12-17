@@ -16,6 +16,8 @@ direct URL for Prisma migrations. Configure these Vercel Production variables:
 | `DATABASE_URL_UNPOOLED` | Direct Neon connection string for Prisma migrations |
 | `JWT_SECRET` | Random, private signing secret |
 | `FRONTEND_URL` | Production site URL |
+| `GEMINI_API_KEY` | Private Google Gemini API key for the Khedma Assistant |
+| `GEMINI_MODEL` | Optional Gemini model override; defaults to `gemini-2.5-flash` |
 
 Never commit connection strings or JWT secrets. Keep preview environments
 separate from production credentials.

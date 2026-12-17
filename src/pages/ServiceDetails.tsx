@@ -46,6 +46,7 @@ export function ServiceDetails() {
   const [bookingError, setBookingError] = useState('')
   const [bookingStatus, setBookingStatus] = useState('')
   const [bookingPending, setBookingPending] = useState(false)
+  const [selectedProviderId, setSelectedProviderId] = useState('')
 
   useEffect(() => {
     if (!id) return
@@ -73,7 +74,7 @@ export function ServiceDetails() {
     try {
       await api('/api/v1/bookings', {
         method: 'POST',
-        body: JSON.stringify({ serviceId: service.id, scheduledAt: requestedDate.toISOString(), address, notes: `${fullName} | ${email} | ${phone}${notes ? ` | ${notes}` : ''}` }),
+        body: JSON.stringify({ serviceId: service.id, ...(selectedProviderId ? { providerId: selectedProviderId } : {}), scheduledAt: requestedDate.toISOString(), address, notes: `${fullName} | ${email} | ${phone}${notes ? ` | ${notes}` : ''}` }),
       })
       setBookingStatus('Your request was submitted successfully. We will contact you to confirm the appointment.')
       setRequestOpen(false)
@@ -131,6 +132,7 @@ export function ServiceDetails() {
                 <label>Preferred date and time<input type="datetime-local" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} required /></label>
                 <label>Service address<input value={address} onChange={(event) => setAddress(event.target.value)} minLength={5} maxLength={240} required /></label>
                 <label>Additional notes (optional)<textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1000} rows={3} /></label>
+                {service.staff.length > 0 && <label>Preferred provider<select value={selectedProviderId || service.staff[0].id} onChange={(event) => setSelectedProviderId(event.target.value)}><option value="">Any verified provider</option>{service.staff.map((staff) => <option key={staff.id} value={staff.id}>{staff.user.name} · {Number(staff.rating).toFixed(1)} rating</option>)}</select></label>}
                 {bookingError && <p className="form-error" role="alert">{bookingError}</p>}
                 <button className="booking-submit" type="submit" disabled={bookingPending}>{bookingPending ? 'Submitting request...' : 'Submit request'}</button>
               </form>

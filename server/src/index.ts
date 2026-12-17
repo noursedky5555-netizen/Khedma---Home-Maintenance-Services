@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { createServer } from 'http'
 import { Server as SocketServer } from 'socket.io'
 import { PrismaClient, Role, BookingStatus } from '@prisma/client'
+import { GoogleGenAI } from '@google/genai'
 
 const prisma = new PrismaClient()
 const app = express()
@@ -17,9 +18,11 @@ const io = new SocketServer(httpServer, {
   cors: { origin: process.env.FRONTEND_URL || 'http://localhost:5173', credentials: true },
 })
 
-const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
-  .split(',')
-  .map((origin) => origin.trim())
+const allowedOrigins = [...new Set([
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  ...(process.env.FRONTEND_URL || '').split(',').map((origin) => origin.trim()).filter(Boolean),
+])]
 
 app.use(helmet())
 app.use(cors({
@@ -74,6 +77,35 @@ app.use('/api/v1/auth', (req, res, next) => {
   if (bucket.count > 20) return res.status(429).json({ error: 'Too many requests, please try again later' })
   next()
 })
+
+const assistantBuckets = new Map<string, { count: number; resetAt: number }>()
+const assistantMessageSchema = z.object({
+  message: z.string().trim().min(1).max(1200),
+  history: z.array(z.object({
+    role: z.enum(['user', 'assistant']),
+    content: z.string().trim().min(1).max(2000),
+  })).max(20).default([]),
+})
+
+function sanitizeAssistantText(value: string) {
+  return [...value].filter((character) => {
+    const code = character.charCodeAt(0)
+    return code >= 32 && code !== 127
+  }).join('').trim()
+}
+
+function assistantRateLimit(req: Request, res: Response, next: NextFunction) {
+  const key = req.ip || 'unknown'
+  const now = Date.now()
+  const bucket = assistantBuckets.get(key)
+  if (!bucket || bucket.resetAt <= now) {
+    assistantBuckets.set(key, { count: 1, resetAt: now + 60_000 })
+    return next()
+  }
+  bucket.count += 1
+  if (bucket.count > 12) return res.status(429).json({ error: 'The assistant is receiving many requests. Please try again in a minute.' })
+  next()
+}
 
 function signToken(user: AuthUser) {
   return jwt.sign(
@@ -141,6 +173,15 @@ function authorize(...roles: Role[]) {
     }
     next()
   }
+}
+
+async function notifyUsers(userIds: string[], title: string, body: string) {
+  const uniqueUserIds = [...new Set(userIds)]
+  if (!uniqueUserIds.length) return
+  await prisma.notification.createMany({
+    data: uniqueUserIds.map((userId) => ({ userId, title, body })),
+  })
+  uniqueUserIds.forEach((userId) => io.to(`user:${userId}`).emit('notification-created', { title, body }))
 }
 
 function routeParam(value: string | string[] | undefined): string {
@@ -254,6 +295,70 @@ app.get('/api/v1/services/:id', async (req, res) => {
   res.json({ data: service })
 })
 
+app.post('/api/v1/assistant/messages', assistantRateLimit, async (req, res) => {
+  const parsed = assistantMessageSchema.safeParse(req.body)
+  if (!parsed.success) return res.status(400).json({ error: 'Send a message up to 1200 characters.' })
+  if (!process.env.GEMINI_API_KEY) return res.status(503).json({ error: 'The assistant is temporarily unavailable. Please browse our services instead.' })
+
+  const message = sanitizeAssistantText(parsed.data.message)
+  const history = parsed.data.history.map((item) => ({ ...item, content: sanitizeAssistantText(item.content) })).filter((item) => item.content)
+  const services = await prisma.service.findMany({
+    where: { isActive: true },
+    select: { id: true, name: true, description: true, basePrice: true, duration: true, category: { select: { name: true } } },
+    orderBy: { name: 'asc' },
+    take: 100,
+  })
+  const catalog = services.map((service) => ({
+    id: service.id,
+    name: service.name,
+    description: service.description,
+    startingPrice: Number(service.basePrice),
+    durationMinutes: service.duration,
+    category: service.category.name,
+  }))
+  const catalogIds = new Set(catalog.map((service) => service.id))
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
+  const systemInstruction = `You are Khedma Assistant, a concise and friendly home-maintenance advisor for Egypt. Understand English, Arabic, and Egyptian Arabic naturally. Help the customer identify a service from the supplied catalog only. Ask one useful follow-up question if the issue is unclear. Never invent services, prices, availability, technicians, booking confirmations, or guarantees. Explain services simply. Mention that prices are starting estimates when relevant. Return JSON only with this shape: {"reply":"string","recommendedServiceIds":["catalog-id"]}. Use at most 3 IDs and only IDs from the catalog. If there is no clear match, return an empty array. Catalog: ${JSON.stringify(catalog)}`
+  const contents = [
+    ...history.map((item) => ({ role: item.role === 'assistant' ? 'model' as const : 'user' as const, parts: [{ text: item.content }] })),
+    { role: 'user' as const, parts: [{ text: message }] },
+  ]
+
+  try {
+    const response = await ai.models.generateContent({
+      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+      contents,
+      config: {
+        systemInstruction,
+        responseMimeType: 'application/json',
+        responseJsonSchema: {
+          type: 'object',
+          properties: {
+            reply: { type: 'string' },
+            recommendedServiceIds: { type: 'array', items: { type: 'string' }, maxItems: 3 },
+          },
+          required: ['reply', 'recommendedServiceIds'],
+          propertyOrdering: ['reply', 'recommendedServiceIds'],
+        },
+        httpOptions: { timeout: 20_000 },
+      },
+    })
+    const result = JSON.parse(response.text || '{}') as { reply?: unknown; recommendedServiceIds?: unknown }
+    const reply = typeof result.reply === 'string' ? sanitizeAssistantText(result.reply) : ''
+    const recommendedServiceIds = Array.isArray(result.recommendedServiceIds)
+      ? result.recommendedServiceIds.filter((id): id is string => typeof id === 'string' && catalogIds.has(id)).slice(0, 3)
+      : []
+    if (!reply) throw new Error('Assistant returned an empty response')
+    res.json({ data: { reply, recommendations: catalog.filter((service) => recommendedServiceIds.includes(service.id)) } })
+  } catch (error: unknown) {
+    const status = typeof error === 'object' && error !== null && 'status' in error ? Number((error as { status?: unknown }).status) : 0
+    if (status === 429) return res.status(429).json({ error: 'The assistant is busy right now. Please try again shortly.' })
+    if (status === 408 || status === 504 || error instanceof Error && /timeout|timed out/i.test(error.message)) return res.status(504).json({ error: 'The assistant took too long to respond. Please try again.' })
+    console.error('Assistant request failed', error instanceof Error ? error.message : 'Unknown assistant error')
+    res.status(502).json({ error: 'The assistant could not respond right now. Please browse our services instead.' })
+  }
+})
+
 app.get('/api/v1/providers', async (req, res) => {
   const search = typeof req.query.search === 'string' ? req.query.search.trim() : ''
   const data = await prisma.staffProfile.findMany({
@@ -332,6 +437,10 @@ app.post('/api/v1/bookings', authenticate, authorize('USER', 'ADMIN'), async (re
   const service = await prisma.service.findUnique({ where: { id: parsed.data.serviceId } })
   if (!service) return res.status(404).json({ error: 'Service not found' })
   if (parsed.data.providerId) {
+    const provider = await prisma.staffProfile.findFirst({
+      where: { id: parsed.data.providerId, isVerified: true, services: { some: { id: service.id } } },
+    })
+    if (!provider) return res.status(400).json({ error: 'Selected provider is not available for this service' })
     const conflict = await prisma.booking.findFirst({
       where: {
         staffId: parsed.data.providerId,
@@ -357,13 +466,22 @@ app.post('/api/v1/bookings', authenticate, authorize('USER', 'ADMIN'), async (re
     },
     include: { service: true, staff: { include: { user: true } }, user: true },
   })
-  await prisma.notification.create({
-    data: {
-      userId: req.auth!.id,
-      title: 'Booking requested',
-      body: `Your ${service.name} booking is awaiting confirmation.`,
+  await notifyUsers([req.auth!.id], 'Booking requested', `Your ${service.name} booking is awaiting confirmation.`)
+  const matchingProviders = await prisma.staffProfile.findMany({
+    where: {
+      isVerified: true,
+      services: { some: { id: service.id } },
+      ...(parsed.data.providerId ? { id: parsed.data.providerId } : {}),
     },
+    select: { userId: true },
   })
+  await notifyUsers(
+    matchingProviders.map((provider) => provider.userId),
+    'New service request',
+    `${req.auth!.name} requested ${service.name}. Review the request and respond when you can.`,
+  )
+  const administrators = await prisma.user.findMany({ where: { role: Role.ADMIN }, select: { id: true } })
+  await notifyUsers(administrators.map((administrator) => administrator.id), 'New booking to review', `${service.name} has a new customer request.`)
   io.to(`user:${req.auth!.id}`).emit('booking-created', booking)
   res.status(201).json({ data: booking })
 })
@@ -372,7 +490,7 @@ app.get('/api/v1/bookings', authenticate, async (req, res) => {
   const where = req.auth!.role === Role.ADMIN
     ? {}
     : req.auth!.role === Role.STAFF
-      ? { staff: { userId: req.auth!.id } }
+      ? { OR: [{ staff: { userId: req.auth!.id } }, { staffId: null, service: { staff: { some: { userId: req.auth!.id, isVerified: true } } } }] }
       : { userId: req.auth!.id }
   const data = await prisma.booking.findMany({
     where,
@@ -387,19 +505,23 @@ app.patch('/api/v1/bookings/:id/status', authenticate, authorize(Role.STAFF, Rol
   const schema = z.object({ status: z.enum(['PENDING', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']) })
   const parsed = schema.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'Invalid booking status' })
-  const booking = await prisma.booking.findUnique({ where: { id: bookingId } })
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId }, include: { service: true } })
   if (!booking) return res.status(404).json({ error: 'Booking not found' })
   if (req.auth!.role === Role.STAFF) {
-    const staff = await prisma.staffProfile.findUnique({ where: { userId: req.auth!.id } })
-    if (!staff || booking.staffId !== staff.id) return res.status(403).json({ error: 'Booking is not assigned to this provider' })
+    const staff = await prisma.staffProfile.findFirst({ where: { userId: req.auth!.id, isVerified: true, services: { some: { id: booking.serviceId } } } })
+    if (!staff) return res.status(403).json({ error: 'You are not verified for this service' })
+    if (booking.staffId && booking.staffId !== staff.id) return res.status(403).json({ error: 'Booking is assigned to another provider' })
+    if (!booking.staffId && !['CONFIRMED', 'CANCELLED'].includes(parsed.data.status)) return res.status(409).json({ error: 'Claim this request by confirming or cancelling it' })
+    const updated = await prisma.booking.update({ where: { id: booking.id }, data: { status: parsed.data.status as BookingStatus, staffId: staff.id } })
+    await notifyUsers([booking.userId], 'Booking updated', `Your ${booking.service.name} booking is now ${parsed.data.status.toLowerCase().replace('_', ' ')}.`)
+    io.to(`user:${booking.userId}`).emit('booking-updated', updated)
+    return res.json({ data: updated })
   }
   const updated = await prisma.booking.update({
     where: { id: booking.id },
     data: { status: parsed.data.status as BookingStatus },
   })
-  await prisma.notification.create({
-    data: { userId: booking.userId, title: 'Booking updated', body: `Your booking is now ${parsed.data.status.toLowerCase().replace('_', ' ')}.` },
-  })
+  await notifyUsers([booking.userId], 'Booking updated', `Your ${booking.service.name} booking is now ${parsed.data.status.toLowerCase().replace('_', ' ')}.`)
   io.to(`user:${booking.userId}`).emit('booking-updated', updated)
   res.json({ data: updated })
 })
@@ -467,6 +589,43 @@ app.post('/api/v1/bookings/:id/reviews', authenticate, async (req, res) => {
     await prisma.staffProfile.update({ where: { id: booking.staffId }, data: { rating: aggregate._avg.rating || 0 } })
   }
   res.status(201).json({ data: review })
+})
+
+app.get('/api/v1/dashboard/insights', authenticate, async (req, res) => {
+  if (req.auth!.role === Role.ADMIN) {
+    const [revenue, cancelled, completed, providers, unassigned, averageRating] = await Promise.all([
+      prisma.booking.aggregate({ _sum: { total: true } }),
+      prisma.booking.count({ where: { status: BookingStatus.CANCELLED } }),
+      prisma.booking.count({ where: { status: BookingStatus.COMPLETED } }),
+      prisma.staffProfile.count({ where: { isVerified: true } }),
+      prisma.booking.count({ where: { staffId: null, status: BookingStatus.PENDING } }),
+      prisma.staffProfile.aggregate({ where: { isVerified: true }, _avg: { rating: true } }),
+    ])
+    const total = await prisma.booking.count()
+    return res.json({ data: { role: 'ADMIN', totalRevenue: Number(revenue._sum.total || 0), completionRate: total ? Math.round((completed / total) * 100) : 0, cancellationRate: total ? Math.round((cancelled / total) * 100) : 0, verifiedProviders: providers, unassignedRequests: unassigned, averageProviderRating: Number(averageRating._avg.rating || 0) } })
+  }
+
+  if (req.auth!.role === Role.STAFF) {
+    const staff = await prisma.staffProfile.findUnique({ where: { userId: req.auth!.id }, select: { id: true, rating: true, experience: true, services: { select: { name: true } } } })
+    if (!staff) return res.status(404).json({ error: 'Provider profile not found' })
+    const [assigned, pending, completed, revenue] = await Promise.all([
+      prisma.booking.count({ where: { staffId: staff.id } }),
+      prisma.booking.count({ where: { status: BookingStatus.PENDING, OR: [{ staffId: staff.id }, { staffId: null, service: { staff: { some: { id: staff.id } } } }] } }),
+      prisma.booking.count({ where: { staffId: staff.id, status: BookingStatus.COMPLETED } }),
+      prisma.booking.aggregate({ where: { staffId: staff.id, status: BookingStatus.COMPLETED }, _sum: { total: true } }),
+    ])
+    return res.json({ data: { role: 'STAFF', assignedRequests: assigned, pendingRequests: pending, completedJobs: completed, earnings: Number(revenue._sum.total || 0), rating: Number(staff.rating), experience: staff.experience, serviceCount: staff.services.length } })
+  }
+
+  const [total, completed, pending, spend, favorite] = await Promise.all([
+    prisma.booking.count({ where: { userId: req.auth!.id } }),
+    prisma.booking.count({ where: { userId: req.auth!.id, status: BookingStatus.COMPLETED } }),
+    prisma.booking.count({ where: { userId: req.auth!.id, status: BookingStatus.PENDING } }),
+    prisma.booking.aggregate({ where: { userId: req.auth!.id, status: BookingStatus.COMPLETED }, _sum: { total: true } }),
+    prisma.booking.groupBy({ by: ['serviceId'], where: { userId: req.auth!.id }, _count: { serviceId: true }, orderBy: { _count: { serviceId: 'desc' } }, take: 1 }),
+  ])
+  const favoriteService = favorite[0] ? await prisma.service.findUnique({ where: { id: favorite[0].serviceId }, select: { name: true } }) : null
+  res.json({ data: { role: 'USER', totalBookings: total, completedServices: completed, pendingRequests: pending, totalSpent: Number(spend._sum.total || 0), favoriteService: favoriteService?.name || 'No service yet' } })
 })
 
 app.get('/api/v1/admin/dashboard', authenticate, authorize(Role.ADMIN), async (_req, res) => {

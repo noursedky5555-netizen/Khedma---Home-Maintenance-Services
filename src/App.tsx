@@ -6,6 +6,7 @@ import { Services } from './pages/Services'
 import { ServiceDetails } from './pages/ServiceDetails'
 import { Reviews } from './pages/Reviews'
 import { ProtectedRoute } from './components/ProtectedRoute'
+import { AssistantCharacter } from './components/AssistantCharacter'
 
 const Dashboard = lazy(() => import('./pages/Dashboard').then(({ Dashboard: page }) => ({ default: page })))
 
@@ -30,6 +31,7 @@ export default function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <AssistantCharacter />
     </BrowserRouter>
   )
 }

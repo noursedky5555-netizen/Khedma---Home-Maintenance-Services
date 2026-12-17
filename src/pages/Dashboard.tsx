@@ -1,22 +1,15 @@
-import { Bell, CalendarDays, ChevronRight, LogOut, Settings, Star, Wrench, X } from 'lucide-react'
+import { Bell, CalendarDays, Check, ChevronRight, LogOut, Settings, Star, Wrench, X } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import '../components/site.css'
 
-type Booking = {
-  id: string
-  status: string
-  scheduledAt: string
-  address: string
-  notes?: string | null
-  total: number | string
-  service: { name: string }
-  staff?: { user: { name: string } } | null
-}
+type Booking = { id: string; status: string; scheduledAt: string; address: string; notes?: string | null; total: number | string; service: { name: string }; user: { name: string }; staff?: { user: { name: string } } | null }
 type Notification = { id: string; title: string; body: string; isRead: boolean; createdAt: string }
 type User = { id?: string; name: string; role: string; email?: string }
+type Metrics = { users: number; bookings: number; activeBookings: number; pendingProviders: number; reviews: number }
+type Insights = Record<string, string | number>
 type DashboardView = 'overview' | 'bookings' | 'settings'
 
 function readStoredUser(): User {
@@ -29,98 +22,58 @@ export function Dashboard() {
   const [user] = useState<User>(readStoredUser)
   const [bookings, setBookings] = useState<Booking[]>([])
   const [notifications, setNotifications] = useState<Notification[]>([])
-  const [metrics, setMetrics] = useState({ users: 0, bookings: 0, activeBookings: 0, reviews: 0 })
+  const [metrics, setMetrics] = useState<Metrics>({ users: 0, bookings: 0, activeBookings: 0, pendingProviders: 0, reviews: 0 })
+  const [insights, setInsights] = useState<Insights>({})
   const [chartData, setChartData] = useState<Array<{ name: string; bookings: number }>>([])
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [selectedBookingId, setSelectedBookingId] = useState('')
+  const [statusSaving, setStatusSaving] = useState(false)
   const [settingsName, setSettingsName] = useState(user.name)
   const [emailAlerts, setEmailAlerts] = useState(() => localStorage.getItem('khedma_email_alerts') !== 'false')
   const [settingsSaved, setSettingsSaved] = useState(false)
   const view = (searchParams.get('view') as DashboardView | null) || 'overview'
   const selectedBooking = bookings.find((booking) => booking.id === selectedBookingId)
   const unreadCount = notifications.filter((notification) => !notification.isRead).length
+  const roleName = user.role === 'STAFF' ? 'Provider' : user.role === 'ADMIN' ? 'Administrator' : 'Customer'
 
-  const setView = (nextView: DashboardView) => {
-    setNotificationsOpen(false)
-    setSettingsSaved(false)
-    if (nextView === 'overview') searchParams.delete('view')
-    else searchParams.set('view', nextView)
-    setSearchParams(searchParams)
-  }
+  const completed = bookings.filter((booking) => booking.status === 'COMPLETED').length
+  const pending = bookings.filter((booking) => booking.status === 'PENDING').length
+  const heading = useMemo(() => ({ overview: { eyebrow: `${roleName} workspace`, title: `Hello, ${user.name}` }, bookings: { eyebrow: user.role === 'STAFF' ? 'Provider queue' : user.role === 'ADMIN' ? 'Platform activity' : 'Your activity', title: user.role === 'STAFF' ? 'Incoming requests' : user.role === 'ADMIN' ? 'All bookings' : 'My bookings' }, settings: { eyebrow: 'Account preferences', title: 'Settings' } }[view]), [roleName, user.name, user.role, view])
 
+  const setView = (next: DashboardView) => { setNotificationsOpen(false); setSettingsSaved(false); if (next === 'overview') searchParams.delete('view'); else searchParams.set('view', next); setSearchParams(searchParams) }
+  const buildChart = (data: Booking[]) => setChartData(Array.from({ length: 7 }, (_, index) => { const date = new Date(); date.setHours(0, 0, 0, 0); date.setDate(date.getDate() - (6 - index)); const next = new Date(date); next.setDate(next.getDate() + 1); return { name: date.toLocaleDateString(undefined, { weekday: 'short' }), bookings: data.filter((booking) => { const scheduled = new Date(booking.scheduledAt); return scheduled >= date && scheduled < next }).length } }))
   useEffect(() => {
-    api<{ data: Booking[] }>('/api/v1/bookings')
-      .then((response) => {
-        setBookings(response.data)
-        setChartData(Array.from({ length: 7 }, (_, index) => {
-          const date = new Date()
-          date.setHours(0, 0, 0, 0)
-          date.setDate(date.getDate() - (6 - index))
-          const next = new Date(date)
-          next.setDate(next.getDate() + 1)
-          return { name: date.toLocaleDateString(undefined, { weekday: 'short' }), bookings: response.data.filter((booking) => { const scheduled = new Date(booking.scheduledAt); return scheduled >= date && scheduled < next }).length }
-        }))
-      })
-      .catch(() => setBookings([]))
-    api<{ data: Notification[] }>('/api/v1/notifications').then((response) => setNotifications(response.data)).catch(() => setNotifications([]))
-    if (user.role === 'ADMIN') api<{ metrics: typeof metrics; weeklyBookings: Array<{ createdAt: string }> }>('/api/v1/admin/dashboard').then((response) => setMetrics(response.metrics)).catch(() => undefined)
+    const refresh = () => {
+      api<{ data: Booking[] }>('/api/v1/bookings').then(({ data }) => { setBookings(data || []); buildChart(data || []) }).catch(() => setBookings([]))
+      api<{ data: Notification[] }>('/api/v1/notifications').then(({ data }) => setNotifications(data || [])).catch(() => setNotifications([]))
+    }
+    refresh()
+    const timer = window.setInterval(refresh, 15000)
+    window.addEventListener('focus', refresh)
+    api<{ data: Insights }>('/api/v1/dashboard/insights').then(({ data }) => setInsights(data || {})).catch(() => setInsights({}))
+    if (user.role === 'ADMIN') api<{ metrics: Metrics; weeklyBookings: Array<{ createdAt: string }> }>('/api/v1/admin/dashboard').then((response) => { setMetrics(response.metrics); setChartData((response.weeklyBookings || []).map((booking) => ({ name: new Date(booking.createdAt).toLocaleDateString(undefined, { weekday: 'short' }), bookings: 1 }))) }).catch(() => undefined)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh) }
   }, [user.role])
 
-  const heading = useMemo(() => ({
-    overview: { eyebrow: 'Khedma workspace', title: `Good morning, ${user.name}` },
-    bookings: { eyebrow: 'Your activity', title: user.role === 'STAFF' ? 'Incoming requests' : 'My bookings' },
-    settings: { eyebrow: 'Account preferences', title: 'Settings' },
-  }[view]), [user.name, user.role, view])
-
-  const logout = () => {
-    api('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined)
-    localStorage.removeItem('khedma_token')
-    localStorage.removeItem('khedma_user')
-    navigate('/')
+  const updateBookingStatus = async (status: string) => {
+    if (!selectedBooking || user.role === 'USER') return
+    setStatusSaving(true)
+    try { const response = await api<{ data: Booking }>(`/api/v1/bookings/${selectedBooking.id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }); setBookings((current) => current.map((booking) => booking.id === response.data.id ? { ...booking, ...response.data } : booking)) } finally { setStatusSaving(false) }
   }
-
-  const markNotificationRead = async (notification: Notification) => {
-    if (notification.isRead) return
-    try {
-      await api(`/api/v1/notifications/${notification.id}/read`, { method: 'PATCH' })
-      setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, isRead: true } : item))
-    } catch { /* keep it unread when the acknowledgement fails */ }
-  }
-
-  const saveSettings = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const nextName = settingsName.trim() || user.name
-    localStorage.setItem('khedma_email_alerts', String(emailAlerts))
-    localStorage.setItem('khedma_user', JSON.stringify({ ...user, name: nextName }))
-    setSettingsName(nextName)
-    setSettingsSaved(true)
-  }
+  const markNotificationRead = async (notification: Notification) => { if (notification.isRead) return; try { await api(`/api/v1/notifications/${notification.id}/read`, { method: 'PATCH' }); setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, isRead: true } : item)) } catch { /* keep unread */ } }
+  const logout = () => { api('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined); localStorage.removeItem('khedma_token'); localStorage.removeItem('khedma_user'); navigate('/') }
+  const saveSettings = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const nextName = settingsName.trim() || user.name; localStorage.setItem('khedma_email_alerts', String(emailAlerts)); localStorage.setItem('khedma_user', JSON.stringify({ ...user, name: nextName })); setSettingsName(nextName); setSettingsSaved(true) }
+  const roleInsights = user.role === 'ADMIN' ? [{ label: 'Coverage signal', value: `${insights.unassignedRequests ?? 0} unassigned requests`, detail: 'Requests waiting for provider coverage.' }, { label: 'Quality signal', value: `${Number(insights.averageProviderRating ?? 0).toFixed(1)} average rating`, detail: `${insights.cancellationRate ?? 0}% cancellation rate across bookings.` }] : user.role === 'STAFF' ? [{ label: 'Provider focus', value: `${insights.pendingRequests ?? pending} requests to review`, detail: 'Claim a matching request by confirming it.' }, { label: 'Profile strength', value: `${insights.experience ?? 0} years experience`, detail: `${insights.serviceCount ?? 0} services currently offered.` }] : [{ label: 'Customer focus', value: String(insights.favoriteService ?? 'Explore a service'), detail: 'Your most requested service, based on history.' }, { label: 'Next step', value: pending ? 'Watch for confirmation' : 'Find your next service', detail: 'Notifications follow every request state change.' }]
 
   return (
     <main className="dashboard-shell">
-      <aside className="dashboard-sidebar">
-        <Link className="brand" to="/" aria-label="Khedma home"><span className="brand-mark">K</span><span>Khedma</span></Link>
-        <nav aria-label="Dashboard navigation">
-          <button className={view === 'overview' ? 'active' : ''} onClick={() => setView('overview')}><CalendarDays size={18} aria-hidden="true" />Overview</button>
-          <button className={view === 'bookings' ? 'active' : ''} onClick={() => setView('bookings')}><Wrench size={18} aria-hidden="true" />{user.role === 'STAFF' ? 'Incoming requests' : 'My bookings'}</button>
-          <Link className="dashboard-nav-link" to="/reviews"><Star size={18} aria-hidden="true" />Reviews</Link>
-          <button className={view === 'settings' ? 'active' : ''} onClick={() => setView('settings')}><Settings size={18} aria-hidden="true" />Settings</button>
-        </nav>
-        <button className="logout" onClick={logout}><LogOut size={18} aria-hidden="true" />Log out</button>
-      </aside>
-      <section className="dashboard-content">
-        <header className="dashboard-header">
-          <div><span>{heading.eyebrow}</span><h1>{heading.title}</h1></div>
-          <div className="notification-wrap">
-            <button className="notification-button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={20} aria-hidden="true" />{unreadCount > 0 && <span aria-hidden="true" />}</button>
-            {notificationsOpen && <aside className="notification-popover" aria-label="Notifications"><div className="notification-popover-heading"><strong>Notifications</strong><button aria-label="Close notifications" onClick={() => setNotificationsOpen(false)}><X size={16} /></button></div>{notifications.length === 0 ? <p className="notification-empty">You’re all caught up.</p> : notifications.map((notification) => <button className={notification.isRead ? 'notification-item read' : 'notification-item'} key={notification.id} onClick={() => markNotificationRead(notification)}><strong>{notification.title}</strong><span>{notification.body}</span><small>{new Date(notification.createdAt).toLocaleString()}</small></button>)}</aside>}
-          </div>
-        </header>
-
-        {view === 'overview' && <><div className="metric-grid"><article><span>{user.role === 'ADMIN' ? 'Registered users' : 'Active bookings'}</span><strong>{user.role === 'ADMIN' ? metrics.users : bookings.filter((booking) => booking.status !== 'COMPLETED').length}</strong><small>{user.role === 'ADMIN' ? 'live accounts' : 'current requests'}</small></article><article><span>{user.role === 'ADMIN' ? 'All bookings' : 'Completed services'}</span><strong>{user.role === 'ADMIN' ? metrics.bookings : bookings.filter((booking) => booking.status === 'COMPLETED').length}</strong><small>{user.role === 'ADMIN' ? 'across the platform' : 'verified jobs'}</small></article><article><span>{user.role === 'ADMIN' ? 'Active bookings' : 'Next booking'}</span><strong>{user.role === 'ADMIN' ? metrics.activeBookings : bookings.length}</strong><small>{user.role === 'ADMIN' ? 'needs attention' : 'in your schedule'}</small></article></div><div className="dashboard-grid"><section className="chart-card"><div className="card-heading"><div><span>Booking activity</span><h2>Weekly overview</h2></div><span className="card-period">Last 7 days</span></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData}><defs><linearGradient id="bookingFill" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#1f6b57" stopOpacity={0.28}/><stop offset="95%" stopColor="#1f6b57" stopOpacity={0}/></linearGradient></defs><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf0e9" /><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#849087', fontSize: 12 }} /><YAxis axisLine={false} tickLine={false} tick={{ fill: '#849087', fontSize: 12 }} /><Tooltip /><Area type="monotone" dataKey="bookings" stroke="#1f6b57" strokeWidth={3} fill="url(#bookingFill)" /></AreaChart></ResponsiveContainer></div></section><section className="next-card"><div className="card-heading"><div><span>Up next</span><h2>Nearest booking</h2></div></div>{bookings[0] ? <><div className="booking-person"><div className="person-avatar">{(bookings[0].staff?.user.name || 'KH').slice(0, 2).toUpperCase()}</div><div><strong>{bookings[0].staff?.user.name || 'Khedma provider'}</strong><small>{bookings[0].status}</small></div><span className="rating"><Star size={13} fill="currentColor" /> 4.9</span></div><div className="booking-detail"><span>Service</span><strong>{bookings[0].service.name}</strong></div><div className="booking-detail"><span>Time</span><strong>{new Date(bookings[0].scheduledAt).toLocaleString()}</strong></div><button className="booking-action" onClick={() => { setSelectedBookingId(bookings[0].id); setView('bookings') }}>View booking <ChevronRight size={16} /></button></> : <div className="booking-detail"><strong>No bookings yet</strong><small>Browse services to create your first booking.</small><Link className="inline-dashboard-link" to="/services">Browse services</Link></div>}</section></div></>}
-
-        {view === 'bookings' && <section className="dashboard-panel"><div className="panel-heading"><div><span>BOOKING HISTORY</span><h2>{user.role === 'STAFF' ? 'Requests assigned to you' : 'Your bookings'}</h2></div><Link className="panel-action" to="/services">Book a service</Link></div>{bookings.length === 0 ? <div className="dashboard-empty"><Wrench size={26} /><strong>No bookings yet</strong><p>When you request a service, it will appear here.</p><Link className="panel-action" to="/services">Explore services</Link></div> : <div className="booking-list">{bookings.map((booking) => <button className={booking.id === selectedBookingId ? 'booking-list-item selected' : 'booking-list-item'} key={booking.id} onClick={() => setSelectedBookingId(booking.id)}><span className="booking-list-icon"><CalendarDays size={18} /></span><span><strong>{booking.service.name}</strong><small>{new Date(booking.scheduledAt).toLocaleString()}</small></span><span className={`status-pill status-${booking.status.toLowerCase()}`}>{booking.status.replace('_', ' ')}</span><ChevronRight size={17} /></button>)}</div>}{selectedBooking && <div className="booking-detail-panel"><div className="panel-heading"><div><span>BOOKING DETAILS</span><h2>{selectedBooking.service.name}</h2></div><button className="close-panel" onClick={() => setSelectedBookingId('')} aria-label="Close booking details"><X size={17} /></button></div><div className="detail-grid"><div><span>Status</span><strong>{selectedBooking.status.replace('_', ' ')}</strong></div><div><span>Date and time</span><strong>{new Date(selectedBooking.scheduledAt).toLocaleString()}</strong></div><div><span>Address</span><strong>{selectedBooking.address}</strong></div><div><span>Provider</span><strong>{selectedBooking.staff?.user.name || 'Awaiting assignment'}</strong></div></div>{selectedBooking.notes && <p className="booking-notes">{selectedBooking.notes}</p>}</div>}</section>}
-
+      <aside className="dashboard-sidebar"><Link className="brand" to="/" aria-label="Khedma home"><span className="brand-mark">K</span><span>Khedma</span></Link><div className="dashboard-role"><span>Signed in as</span><strong>{roleName}</strong></div><nav aria-label="Dashboard navigation"><button className={view === 'overview' ? 'active' : ''} onClick={() => setView('overview')}><CalendarDays size={18} aria-hidden="true" />Overview</button><button className={view === 'bookings' ? 'active' : ''} onClick={() => setView('bookings')}><Wrench size={18} aria-hidden="true" />{user.role === 'STAFF' ? 'Requests' : user.role === 'ADMIN' ? 'All bookings' : 'My bookings'}</button><Link className="dashboard-nav-link" to="/reviews"><Star size={18} aria-hidden="true" />Reviews</Link><button className={view === 'settings' ? 'active' : ''} onClick={() => setView('settings')}><Settings size={18} aria-hidden="true" />Settings</button></nav><button className="logout" onClick={logout}><LogOut size={18} aria-hidden="true" />Log out</button></aside>
+      <section className="dashboard-content"><header className="dashboard-header"><div><span>{heading.eyebrow}</span><h1>{heading.title}</h1></div><div className="notification-wrap"><button className="notification-button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={20} aria-hidden="true" />{unreadCount > 0 && <span aria-hidden="true" />}</button>{notificationsOpen && <aside className="notification-popover" aria-label="Notifications"><div className="notification-popover-heading"><strong>Notifications</strong><button aria-label="Close notifications" onClick={() => setNotificationsOpen(false)}><X size={16} aria-hidden="true" /></button></div>{notifications.length === 0 ? <p className="notification-empty">You&apos;re all caught up.</p> : notifications.map((notification) => <button className={notification.isRead ? 'notification-item read' : 'notification-item'} key={notification.id} onClick={() => markNotificationRead(notification)}><strong>{notification.title}</strong><span>{notification.body}</span><small>{new Date(notification.createdAt).toLocaleString()}</small></button>)}</aside>}</div></header>
+        {view === 'overview' && <><div className="dashboard-intro"><p>{user.role === 'STAFF' ? 'Review matching requests, claim work you can take, and keep customers informed.' : user.role === 'ADMIN' ? 'Monitor platform health, provider coverage, and work that needs attention.' : 'Track request progress, upcoming visits, and your service history.'}</p><button className="panel-action" onClick={() => user.role === 'USER' ? navigate('/services') : setView('bookings')}>{user.role === 'USER' ? 'Browse services' : user.role === 'STAFF' ? 'Open request queue' : 'Review platform'} <ChevronRight size={16} /></button></div>
+          <div className="metric-grid">{user.role === 'ADMIN' ? <><article><span>Registered users</span><strong>{metrics.users}</strong><small>live accounts</small></article><article><span>All bookings</span><strong>{metrics.bookings}</strong><small>across the platform</small></article><article><span>Unassigned requests</span><strong>{insights.unassignedRequests ?? metrics.activeBookings}</strong><small>need provider coverage</small></article><article><span>Completion rate</span><strong>{insights.completionRate ?? 0}%</strong><small>{insights.verifiedProviders ?? 0} verified providers</small></article></> : user.role === 'STAFF' ? <><article><span>Requests needing response</span><strong>{insights.pendingRequests ?? pending}</strong><small>matching your services</small></article><article><span>Completed jobs</span><strong>{insights.completedJobs ?? completed}</strong><small>customer visits delivered</small></article><article><span>Verified rating</span><strong>{Number(insights.rating ?? 0).toFixed(1)}</strong><small>{insights.serviceCount ?? 0} services offered</small></article><article><span>Completed earnings</span><strong>EGP {Number(insights.earnings ?? 0).toLocaleString()}</strong><small>from delivered jobs</small></article></> : <><article><span>Pending requests</span><strong>{insights.pendingRequests ?? pending}</strong><small>awaiting confirmation</small></article><article><span>Completed services</span><strong>{insights.completedServices ?? completed}</strong><small>ready to review</small></article><article><span>Total spent</span><strong>EGP {Number(insights.totalSpent ?? 0).toLocaleString()}</strong><small>on completed services</small></article><article><span>Most requested</span><strong className="metric-text">{insights.favoriteService ?? 'No service yet'}</strong><small>based on your history</small></article></>}</div>
+          <div className="role-insight-grid">{roleInsights.map((insight) => <article key={insight.label}><span>{insight.label}</span><strong>{insight.value}</strong><small>{insight.detail}</small></article>)}</div>
+          <div className="dashboard-grid"><section className="chart-card"><div className="card-heading"><div><span>{user.role === 'ADMIN' ? 'PLATFORM DEMAND' : user.role === 'STAFF' ? 'REQUEST FLOW' : 'YOUR ACTIVITY'}</span><h2>{user.role === 'STAFF' ? 'Requests by scheduled day' : 'Booking activity'}</h2></div><span className="card-period">Last 7 days</span></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData}><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf0e9" /><XAxis dataKey="name" axisLine={false} tickLine={false} /><YAxis axisLine={false} tickLine={false} /><Tooltip /><Area type="monotone" dataKey="bookings" stroke="#1f6b57" strokeWidth={3} fill="#dceee2" /></AreaChart></ResponsiveContainer></div></section><section className="next-card"><div className="card-heading"><div><span>{user.role === 'STAFF' ? 'REQUEST QUEUE' : user.role === 'ADMIN' ? 'PLATFORM WATCH' : 'UP NEXT'}</span><h2>{user.role === 'STAFF' ? 'Next request to handle' : user.role === 'ADMIN' ? 'Coverage to watch' : 'Nearest booking'}</h2></div></div>{bookings[0] ? <><div className="booking-person"><div className="person-avatar">{(user.role === 'STAFF' ? bookings[0].user?.name : bookings[0].staff?.user?.name || 'KH').slice(0, 2).toUpperCase()}</div><div><strong>{user.role === 'STAFF' ? bookings[0].user?.name || 'Customer' : bookings[0].staff?.user?.name || 'Awaiting assignment'}</strong><small>{bookings[0].status.replace('_', ' ')}</small></div></div><div className="booking-detail"><span>Service</span><strong>{bookings[0].service.name}</strong></div><div className="booking-detail"><span>Time</span><strong>{new Date(bookings[0].scheduledAt).toLocaleString()}</strong></div><button className="booking-action" onClick={() => { setSelectedBookingId(bookings[0].id); setView('bookings') }}>View details <ChevronRight size={16} /></button></> : <div className="booking-detail"><strong>{user.role === 'ADMIN' ? 'No urgent coverage gap' : 'No bookings yet'}</strong><small>{user.role === 'USER' ? 'Browse services to create your first booking.' : user.role === 'STAFF' ? 'Matching requests will appear here.' : 'New demand will appear when submitted.'}</small>{user.role === 'USER' && <Link className="inline-dashboard-link" to="/services">Browse services</Link>}</div>}</section></div></>}
+        {view === 'bookings' && <section className="dashboard-panel"><div className="panel-heading"><div><span>{user.role === 'STAFF' ? 'REQUEST QUEUE' : user.role === 'ADMIN' ? 'PLATFORM BOOKINGS' : 'BOOKING HISTORY'}</span><h2>{user.role === 'STAFF' ? 'Requests matching your services' : user.role === 'ADMIN' ? 'All platform bookings' : 'Your bookings'}</h2></div>{user.role === 'USER' && <Link className="panel-action" to="/services">Book a service</Link>}</div>{bookings.length === 0 ? <div className="dashboard-empty"><Wrench size={26} /><strong>No requests yet</strong><p>{user.role === 'STAFF' ? 'New matching customer requests will appear here.' : 'When you request a service, it will appear here.'}</p></div> : <div className="booking-list">{bookings.map((booking) => <button className={booking.id === selectedBookingId ? 'booking-list-item selected' : 'booking-list-item'} key={booking.id} onClick={() => setSelectedBookingId(booking.id)}><span className="booking-list-icon"><CalendarDays size={18} /></span><span><strong>{booking.service.name}</strong><small>{user.role === 'STAFF' ? `Customer: ${booking.user?.name || 'Customer'} · ` : ''}{new Date(booking.scheduledAt).toLocaleString()}</small></span><span className={`status-pill status-${booking.status.toLowerCase()}`}>{booking.status.replace('_', ' ')}</span><ChevronRight size={17} /></button>)}</div>}{selectedBooking && <div className="booking-detail-panel"><div className="panel-heading"><div><span>BOOKING DETAILS</span><h2>{selectedBooking.service.name}</h2></div><button className="close-panel" onClick={() => setSelectedBookingId('')} aria-label="Close booking details"><X size={17} aria-hidden="true" /></button></div><div className="detail-grid"><div><span>Status</span><strong>{selectedBooking.status.replace('_', ' ')}</strong></div><div><span>Date and time</span><strong>{new Date(selectedBooking.scheduledAt).toLocaleString()}</strong></div><div><span>Address</span><strong>{selectedBooking.address}</strong></div><div><span>{user.role === 'STAFF' ? 'Customer' : 'Provider'}</span><strong>{user.role === 'STAFF' ? selectedBooking.user?.name || 'Customer' : selectedBooking.staff?.user.name || 'Awaiting assignment'}</strong></div></div>{selectedBooking.notes && <p className="booking-notes">{selectedBooking.notes}</p>}{user.role !== 'USER' && <div className="status-actions"><span>{user.role === 'STAFF' && !selectedBooking.staff ? 'Respond to request' : 'Update status'}</span><div>{['CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].map((status) => <button key={status} disabled={statusSaving || selectedBooking.status === status} className={selectedBooking.status === status ? 'status-action active' : 'status-action'} onClick={() => updateBookingStatus(status)}>{selectedBooking.status === status && <Check size={14} />}{status === 'CONFIRMED' && user.role === 'STAFF' && !selectedBooking.staff ? 'Claim & confirm' : status.replace('_', ' ')}</button>)}</div></div>}</div>}</section>}
         {view === 'settings' && <section className="dashboard-panel settings-panel"><div className="panel-heading"><div><span>ACCOUNT PREFERENCES</span><h2>Make Khedma work for you</h2></div></div><form className="settings-form" onSubmit={saveSettings}><label htmlFor="settings-name">Display name<input id="settings-name" value={settingsName} onChange={(event) => setSettingsName(event.target.value)} minLength={2} /></label><label htmlFor="settings-email">Email address<input id="settings-email" value={user.email || ''} readOnly /></label><label className="settings-toggle" htmlFor="settings-alerts"><input id="settings-alerts" type="checkbox" checked={emailAlerts} onChange={(event) => setEmailAlerts(event.target.checked)} /><span><strong>Email notifications</strong><small>Keep me updated about booking changes.</small></span></label>{settingsSaved && <p className="settings-saved" role="status">Settings saved on this device.</p>}<button className="panel-action settings-submit" type="submit">Save settings</button></form></section>}
       </section>
     </main>

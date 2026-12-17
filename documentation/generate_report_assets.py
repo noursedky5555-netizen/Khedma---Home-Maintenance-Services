@@ -1,7 +1,9 @@
 from pathlib import Path
 import html
 import re
+import textwrap
 
+from PIL import Image as PilImage, ImageDraw, ImageFont
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
@@ -15,6 +17,7 @@ from reportlab.platypus import (
     TableStyle,
     PageBreak,
     KeepTogether,
+    Image as ReportImage,
 )
 
 
@@ -29,6 +32,83 @@ styles.add(ParagraphStyle(name="Section", parent=styles["Heading1"], fontName="H
 styles.add(ParagraphStyle(name="Subsection", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=13, leading=16, textColor=colors.HexColor("#2c5a49"), spaceBefore=8, spaceAfter=6))
 styles.add(ParagraphStyle(name="BodyKhedma", parent=styles["BodyText"], fontSize=9.5, leading=13, textColor=colors.HexColor("#25332d")))
 styles.add(ParagraphStyle(name="CodeKhedma", parent=styles["Code"], fontName="Courier", fontSize=8, leading=10, leftIndent=8, rightIndent=8, backColor=colors.HexColor("#eef3ef")))
+
+
+def render_mermaid(source_text, output_path):
+    """Render the project's simple Mermaid diagrams as visual PNGs."""
+    ignored = {"flowchart", "graph", "erDiagram", "subgraph", "end", "LR", "TB", "TD"}
+    nodes = {}
+    edges = []
+    for raw_line in source_text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("%%"):
+            continue
+        relation = re.match(r"^(\w+)\s+\S+\s+(\w+)\s*:\s*(.+)$", line)
+        if relation:
+            first, second, label = relation.groups()
+            nodes.setdefault(first, first)
+            nodes.setdefault(second, second)
+            edges.append((first, second, label.strip()))
+            continue
+        definitions = re.findall(r"\b([A-Za-z][\w-]*)\s*(?:\[([^\]]+)\]|\(([^)]+)\)|\(\(([^)]+)\)\))", line)
+        for node_id, square_label, round_label, double_round_label in definitions:
+            if node_id not in ignored:
+                nodes[node_id] = (square_label or round_label or double_round_label or node_id).strip()
+        if "-->" in line or "---" in line:
+            source_match = re.search(r"\b([A-Za-z][\w-]*)\b\s*(?:-->|---|--)", line)
+            target_match = re.search(r"(?:-->|---|--)\s*(?:\|[^|]+\|\s*)?\b([A-Za-z][\w-]*)\b", line)
+            if source_match and target_match:
+                first, second = source_match.group(1), target_match.group(1)
+                if first not in ignored and second not in ignored:
+                    nodes.setdefault(first, first)
+                    nodes.setdefault(second, second)
+                    label_match = re.search(r"\|([^|]+)\|", line)
+                    edges.append((first, second, label_match.group(1).strip() if label_match else ""))
+
+    node_ids = list(nodes)
+    columns = 3 if len(node_ids) > 4 else max(1, len(node_ids))
+    card_width, card_height = 330, 88
+    gap_x, gap_y = 80, 90
+    rows = max(1, (len(node_ids) + columns - 1) // columns)
+    width = max(900, columns * card_width + (columns + 1) * gap_x)
+    height = max(420, rows * card_height + (rows + 1) * gap_y)
+    canvas = PilImage.new("RGB", (width, height), "#f7f5ed")
+    draw = ImageDraw.Draw(canvas)
+    font = ImageFont.load_default()
+    positions = {}
+    for index, node_id in enumerate(node_ids):
+        column = index % columns
+        row = index // columns
+        positions[node_id] = (gap_x + column * (card_width + gap_x), gap_y + row * (card_height + gap_y))
+    for first, second, label in edges:
+        if first not in positions or second not in positions:
+            continue
+        x1, y1 = positions[first]
+        x2, y2 = positions[second]
+        start = (x1 + card_width // 2, y1 + card_height // 2)
+        end = (x2 + card_width // 2, y2 + card_height // 2)
+        draw.line([start, end], fill="#6e7672", width=4)
+        if label:
+            mid_x, mid_y = (start[0] + end[0]) // 2, (start[1] + end[1]) // 2
+            draw.rounded_rectangle((mid_x - 54, mid_y - 14, mid_x + 54, mid_y + 14), radius=8, fill="#ffffff", outline="#ccd6d1")
+            draw.text((mid_x, mid_y), label[:24], fill="#25332d", anchor="mm", font=font)
+    for node_id, label in nodes.items():
+        left, top = positions[node_id]
+        draw.rounded_rectangle((left, top, left + card_width, top + card_height), radius=18, fill="#e8f4ed", outline="#176a55", width=4)
+        lines = textwrap.wrap(label, width=28)[:3]
+        draw.multiline_text((left + card_width // 2, top + card_height // 2), "\n".join(lines), fill="#25332d", anchor="mm", align="center", font=font, spacing=6)
+    canvas.save(output_path)
+
+
+def append_report_image(story, image_path, caption):
+    with PilImage.open(image_path) as source_image:
+        image_width, image_height = source_image.size
+    max_width = 165 * mm
+    max_height = 105 * mm
+    scale = min(max_width / image_width, max_height / image_height, 1)
+    story.append(ReportImage(str(image_path), width=image_width * scale, height=image_height * scale))
+    story.append(Paragraph(html.escape(caption), styles["BodyKhedma"]))
+    story.append(Spacer(1, 6))
 
 def inline(text):
     text = html.escape(text)
@@ -64,15 +144,26 @@ story = [
 lines = source.splitlines()
 index = 0
 in_code = False
+code_language = ""
 code_lines = []
 while index < len(lines):
     line = lines[index].rstrip()
     if line.startswith("```"):
         if in_code:
             code_text = "\n".join(code_lines)
-            story.append(Paragraph(html.escape(code_text).replace("\n", "<br/>"), styles["CodeKhedma"]))
+            if code_language.lower() == "mermaid":
+                generated_dir = base / "generated"
+                generated_dir.mkdir(exist_ok=True)
+                diagram_path = generated_dir / f"diagram-{len(list(generated_dir.glob('diagram-*.png'))):02d}.png"
+                render_mermaid(code_text, diagram_path)
+                append_report_image(story, diagram_path, "Rendered Mermaid diagram")
+            else:
+                story.append(Paragraph(html.escape(code_text).replace("\n", "<br/>"), styles["CodeKhedma"]))
             story.append(Spacer(1, 4))
             code_lines = []
+            code_language = ""
+        else:
+            code_language = line[3:].strip()
         in_code = not in_code
         index += 1
         continue
@@ -89,6 +180,13 @@ while index < len(lines):
         story.append(Paragraph(inline(line[3:].strip()), styles["Subsection"]))
     elif line.startswith("### "):
         story.append(Paragraph(inline(line[4:].strip()), styles["Subsection"]))
+    elif re.match(r"!\[[^\]]*\]\([^\)]+\)", line):
+        image_match = re.match(r"!\[([^\]]*)\]\(([^\)]+)\)", line)
+        image_path = (base / image_match.group(2)).resolve()
+        if image_path.exists():
+            append_report_image(story, image_path, image_match.group(1) or image_path.name)
+        else:
+            story.append(Paragraph(inline(line), styles["BodyKhedma"]))
     elif line.startswith("| ") and "|" in line[2:] and index + 1 < len(lines) and re.match(r"^\|[-| :]+\|$", lines[index + 1].strip()):
         table_rows = []
         while index < len(lines) and lines[index].startswith("|"):
@@ -114,6 +212,12 @@ while index < len(lines):
             story.append(table)
             story.append(Spacer(1, 6))
         continue
+    elif re.match(r"^- `[^`]+\.(png|jpg|jpeg|webp)`$", line, re.IGNORECASE):
+        image_path = (base / line[3:-1]).resolve()
+        if image_path.exists():
+            append_report_image(story, image_path, image_path.name)
+        else:
+            story.append(Paragraph(inline(line), styles["BodyKhedma"]))
     elif line.startswith("- "):
         story.append(Paragraph("• " + inline(line[2:].strip()), styles["BodyKhedma"]))
     elif re.match(r"^\d+\.\s+", line):

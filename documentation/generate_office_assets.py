@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+import runpy
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -272,3 +273,6 @@ for title_text, lead, cards in slides:
 
 pptx_path = base / "KHEDMA_PROJECT_PRESENTATION.pptx"
 prs.save(str(pptx_path))
+
+# Keep the public office-asset entry point aligned with the polished deck generator.
+runpy.run_path(str(base / "generate_project_presentation.py"))
