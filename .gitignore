@@ -29,4 +29,6 @@ server/.env
 .env
 .vercel
 .env*
+.mcp.json
+**/__pycache__/
 /workspace-config/
