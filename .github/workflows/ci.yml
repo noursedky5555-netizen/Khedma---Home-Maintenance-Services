@@ -27,15 +27,25 @@ jobs:
       DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@127.0.0.1:5432/khedma_test?schema=public
       JWT_SECRET: ci-only-not-a-production-secret
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npm ci --prefix server
       - run: npx prisma migrate deploy --schema server/prisma/schema.prisma
-      - run: npm --prefix server run db:seed
+      - name: Seed test database
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if npm --prefix server run db:seed; then
+              exit 0
+            fi
+            echo "Seed attempt ${attempt} failed; retrying..."
+            sleep 3
+          done
+          exit 1
       - run: npm run lint
       - run: npm run build
       - run: npm run api:build
