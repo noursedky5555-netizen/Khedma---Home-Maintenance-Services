@@ -48,12 +48,12 @@ export function Login() {
         <div className="auth-form-wrap">
           <div className="auth-heading"><span className="section-kicker">{mode === 'register' ? 'Join Khedma' : 'Welcome back'}</span><h1>{mode === 'register' ? 'Create your account' : 'Log in to Khedma'}</h1><p>Manage your bookings and home services.</p></div>
           <form onSubmit={submit} noValidate>
-            {mode === 'register' && <label>Your name<input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" /></label>}
-            <label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
+            {mode === 'register' && <label htmlFor="auth-name">Your name<input id="auth-name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" aria-describedby={error ? 'auth-error' : undefined} /></label>}
+            <label htmlFor="auth-email">Email address<input id="auth-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" aria-describedby={error ? 'auth-error' : undefined} /></label>
             <label>Password
-              <div className="password-wrap"><input type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
+              <div className="password-wrap"><input id="auth-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} aria-describedby={error ? 'auth-error' : undefined} /><button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div>
             </label>
-            {error && <p className="form-error" role="alert">{error}</p>}
+            {error && <p id="auth-error" className="form-error" role="alert">{error}</p>}
             <button className="auth-submit" type="submit">{mode === 'register' ? 'Create account' : 'Log in'} <ArrowRight size={18} /></button>
           </form>
           <p className="auth-switch">

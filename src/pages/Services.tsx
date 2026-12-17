@@ -5,7 +5,7 @@ import { Navbar } from '../components/Navbar'
 import '../components/site.css'
 import { api } from '../lib/api'
 import { formatEgp } from '../lib/currency'
-import { handleServiceImageError } from '../lib/images'
+import { getServiceImage, handleServiceImageError } from '../lib/images'
 
 type CatalogService = {
   id: string
@@ -170,7 +170,7 @@ export function Services() {
           {loadError && <p className="form-error" role="alert">{loadError}</p>}
           {filtered.map((service) => (
             <article className="catalog-card" key={service.id}>
-              <img src="https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=600&q=70" alt="" width="600" height="400" loading="lazy" decoding="async" onError={handleServiceImageError} />
+              <img {...getServiceImage(service.category.slug)} width="600" height="400" loading="lazy" decoding="async" onError={handleServiceImageError} />
               <div>
                 <span className="catalog-category">{service.category.name}</span>
                 <h2>{service.name}</h2>

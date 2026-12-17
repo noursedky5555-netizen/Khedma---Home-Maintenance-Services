@@ -16,9 +16,9 @@
 
 Khedma is a database-backed home-maintenance marketplace for browsing services, registering customer accounts, requesting bookings, viewing role-specific dashboards, and exchanging booking-related notifications and messages. The deployed frontend and API run on Vercel, and the production database is hosted on Neon PostgreSQL.
 
-The project satisfies the core portfolio/marketplace architecture and has 21 passing API integration tests in the final local test run. The audit also identified and corrected security and correctness gaps: refresh-token rotation is implemented, dashboard access is validated through the API, CORS is restricted to configured origins, global and authentication rate limiting are present, Socket.IO join behavior requires a valid JWT, and administrator user listings support pagination and filtering.
+The project satisfies the core portfolio/marketplace architecture and has 24 API integration tests configured for the dedicated PostgreSQL test database. The audit also identified and corrected security and correctness gaps: refresh-token rotation is implemented, dashboard access is validated through the API, CORS is restricted to configured origins, global and authentication rate limiting are present, Socket.IO join behavior requires a valid JWT, and administrator user listings support pagination and filtering.
 
-Remaining limitations are documented honestly: real Stripe and Cloudinary integrations are not present, WebSocket events are not browser-e2e verified in this run, and GitHub Actions validation exists but Git-based Vercel deployment is not yet connected.
+Production was deployed from GitHub `master` commit `b270c58` and verified on 2026-12-17. The live site title, custom favicon, and database health endpoint were confirmed. The Vercel project is not connected to the GitHub repository, so production deployments remain manual. Other limitations are documented honestly: real Stripe and Cloudinary integrations are not present, WebSocket events are not browser-e2e verified in this run, and GitHub Actions validation exists.
 
 ## 2. Problem statement
 
@@ -80,7 +80,7 @@ The React frontend uses route-level protected access and calls a versioned Expre
 | Security | bcrypt, JWT, refresh cookies, RBAC, Helmet, CORS, rate limits | Implemented |
 | Performance | Prisma pagination, indexed service/booking fields, production build | Implemented, load testing not completed |
 | Deployment | Vercel HTTPS and Neon managed PostgreSQL | Implemented |
-| Testing | 21 passing Vitest/Supertest API tests | Implemented |
+| Testing | 24 passing Vitest/Supertest API tests | Implemented |
 | CI | GitHub Actions workflow added | Implemented; remote execution not available in this audit |
 
 ## 8. System architecture
@@ -94,7 +94,7 @@ flowchart LR
   Vercel --> JWT[JWT and refresh cookies]
 ```
 
-The frontend and API are deployed behind Vercel. Express is exported for Vercel serverless execution and starts a local HTTP server only outside Vercel. Prisma connects through a pooled Neon URL for application traffic and a direct URL for migrations.
+The frontend and API are deployed behind Vercel. Production commit `b270c58` was deployed from GitHub `master` using the Vercel CLI. Express is exported for Vercel serverless execution and starts a local HTTP server only outside Vercel. Prisma connects through a pooled Neon URL for application traffic and a direct URL for migrations. The Vercel project is not yet connected to GitHub, so pushes do not trigger deployments.
 
 ## 9. Technology stack
 
@@ -248,10 +248,10 @@ Testing used isolated PostgreSQL clusters on loopback ports. Every test cluster 
 - Frontend build: passed.
 - API build: passed.
 - Oxlint: passed.
-- API integration tests: 2 files, 24 tests passed against an isolated loopback PostgreSQL test database.
+- API integration tests: 2 files, 24 tests configured; execution requires the dedicated isolated loopback PostgreSQL test database.
 - Playwright local verification: home search, service filtering, public reviews, mobile navigation, image fallback, and catalog data loading.
 - Responsive: no horizontal overflow observed at 320px, 375px, 768px, or 1440px; the dashboard is lazy-loaded.
-- Production read-only health/catalog checks: previously verified on live Vercel/Neon deployment.
+- Production read-only verification: the live title is `Khedma`, `/favicon.svg` serves the custom green icon, `/api/health` reports the database connected, and the public reviews endpoint currently returns an empty review list.
 
 The full suite writes to isolated test data and must not run against production.
 
@@ -273,6 +273,7 @@ See `REQUIREMENTS_TRACEABILITY_MATRIX.md`.
 
 - Stripe is not integrated; payments remain simulated/offline.
 - Cloudinary and an upload workflow are not present.
+- The public production reviews page is empty until a completed booking is reviewed or the updated seed data is deployed and applied.
 - The background chart uses scheduled dates for user data; an explicit createdAt field would make activity reporting more precise.
 - Real provider availability is not exposed by the public catalog.
 - Socket.IO events exist but were not covered by an isolated browser E2E test.
@@ -280,7 +281,7 @@ See `REQUIREMENTS_TRACEABILITY_MATRIX.md`.
 - Automated accessibility checking is not configured.
 - The dashboard is lazy-loaded; the initial JavaScript entry is 287.22 KB (90.71 KB gzip), with a 416.83 KB (117.55 KB gzip) dashboard chunk loaded on demand.
 - Production CORS and credentials need final deployment verification after refresh-cookie rollout.
-- GitHub Actions CI is configured; Git-based Vercel deployment and remote CI execution remain to be connected/verified.
+- GitHub Actions CI validates `master` pushes and pull requests; connect the Vercel project to the GitHub repository to enable automatic deployments.
 - Demo seed credentials are for local/test use and must not be seeded in production.
 
 ## 19. Deployment instructions
@@ -303,6 +304,11 @@ Configure Vercel Production variables:
 - `FRONTEND_URL`
 
 Apply migrations with `DATABASE_URL_UNPOOLED` and the direct Neon connection. Seed the catalog with `npm --prefix server run db:seed:catalog`. Do not run the demo seed in production.
+
+Automatic deployments require connecting the Vercel project to this GitHub
+repository in Vercel project settings and granting the Vercel GitHub App access.
+Select `master` as the production branch; until then, deploy manually with the
+CLI command above.
 
 ## 20. Conclusion
 

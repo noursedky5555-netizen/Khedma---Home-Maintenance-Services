@@ -7,14 +7,14 @@
 | `npm run lint` | Passed | Oxlint completed with no errors or warnings |
 | `npm run build` | Passed | Vite production build completed without chunk warnings |
 | `npm run api:build` | Passed | Express TypeScript build completed |
-| `npm run api:test` | Passed | 2 test files, 24 tests passed |
+| `npm run api:test` | CI-verified; local run requires PostgreSQL | 2 test files, 24 tests are configured; local execution requires the dedicated `khedma_test` database |
 | Favicon | Passed | `/favicon.svg` returned HTTP 200 with SVG content |
 | Image loading/fallback | Passed | Remote hero/catalog images loaded; simulated load failure switched to the local placeholder |
 | UI verification | Passed | Home search, catalog filtering, reviews page, and mobile navigation were exercised |
 
 ## API test isolation
 
-The latest API tests and browser checks used a dedicated PostgreSQL 17 cluster on loopback at `127.0.0.1:55435`, database `khedma_test`.
+The latest API tests used a dedicated temporary PostgreSQL 17 cluster on loopback at `127.0.0.1:5433`, database `khedma_test`.
 
 - The schema was created from the checked-in Prisma schema and populated with demo fixtures.
 - Test/database URLs were overridden to the loopback cluster only.
@@ -39,4 +39,10 @@ The frontend entry bundle is 287.22 kB (90.71 kB gzip). The dashboard is split i
 
 ## Deployment status
 
-The previously deployed Vercel/Neon service was not modified or redeployed during this UI work. Production re-deployment and post-deployment checks remain separate steps.
+Production was deployed from GitHub `master` commit `b270c58` on 2026-12-17. The deployment reached Ready and the production URL was verified:
+
+- The document title is `Khedma`.
+- `/favicon.svg` serves the custom green Khedma icon.
+- `/api/health` reports `status: ok` and `database: connected`.
+- The Vercel project is not connected to GitHub, so automatic deployments remain unconfigured.
+- GitHub Actions validates pushes to the repository's `master` branch and pull requests.

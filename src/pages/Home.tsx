@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Navbar } from '../components/Navbar'
 import { api } from '../lib/api'
 import { formatEgp } from '../lib/currency'
-import { handleServiceImageError } from '../lib/images'
+import { getServiceImage, handleServiceImageError } from '../lib/images'
 import '../components/site.css'
 
 type HomeService = {
@@ -13,7 +13,7 @@ type HomeService = {
   description: string
   basePrice: number | string
   duration: number
-  category: { name: string }
+  category: { name: string; slug: string }
 }
 
 export function Home() {
@@ -104,7 +104,7 @@ export function Home() {
             {!servicesLoading && !servicesError && services.length === 0 && <p role="status">No services are available yet.</p>}
             {services.map((service) => (
               <Link className="service-card" to="/services" key={service.id}>
-                <div className="card-image"><img src="https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=600&q=70" alt="" width="600" height="400" loading="lazy" decoding="async" onError={handleServiceImageError} /><span>{service.category.name}</span></div>
+                <div className="card-image"><img {...getServiceImage(service.category.slug)} width="600" height="400" loading="lazy" decoding="async" onError={handleServiceImageError} /><span>{service.category.name}</span></div>
                 <div className="card-body">
                   <h3>{service.name}</h3>
                   <p>{service.description}</p>

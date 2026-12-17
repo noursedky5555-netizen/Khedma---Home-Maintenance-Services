@@ -12,6 +12,8 @@ async function main() {
     { name: 'AC & Cooling', slug: 'ac-cooling' },
     { name: 'Electrical', slug: 'electrical' },
     { name: 'Plumbing', slug: 'plumbing' },
+    { name: 'Painting', slug: 'painting' },
+    { name: 'Handyman', slug: 'handyman' },
   ]
   await prisma.category.createMany({ data: categories, skipDuplicates: true })
 
@@ -46,8 +48,8 @@ async function main() {
       { name: 'AC repair & maintenance', description: 'Diagnosis, filter cleaning, gas check and performance tune-up.', basePrice: 38, duration: 120, categoryId: bySlug.get('ac-cooling')!.id },
       { name: 'Electrical repairs', description: 'Safe repairs for outlets, switches, fixtures and circuit issues.', basePrice: 32, duration: 90, categoryId: bySlug.get('electrical')!.id },
       { name: 'Plumbing services', description: 'Leak repairs, fixture fitting, unclogging and water pressure fixes.', basePrice: 35, duration: 120, categoryId: bySlug.get('plumbing')!.id },
-      { name: 'Interior painting', description: 'Clean wall preparation and premium interior painting.', basePrice: 140, duration: 480, categoryId: bySlug.get('cleaning')!.id },
-      { name: 'Handyman services', description: 'Furniture assembly, mounting, minor repairs and odd jobs.', basePrice: 28, duration: 180, categoryId: bySlug.get('electrical')!.id },
+      { name: 'Interior painting', description: 'Clean wall preparation and premium interior painting.', basePrice: 140, duration: 480, categoryId: bySlug.get('painting')!.id },
+      { name: 'Handyman services', description: 'Furniture assembly, mounting, minor repairs and odd jobs.', basePrice: 28, duration: 180, categoryId: bySlug.get('handyman')!.id },
     ],
     skipDuplicates: true,
   })
@@ -83,6 +85,35 @@ async function main() {
     await prisma.message.create({
       data: { roomId: `booking:${booking.id}`, senderId: providerUser.id, body: 'Hello Sarah, I am confirmed for tomorrow. Please share any specific cleaning priorities.' },
     })
+  }
+
+  if (cleaning) {
+    const completedBooking = await prisma.booking.findFirst({
+      where: { userId: customer.id, serviceId: cleaning.id, status: BookingStatus.COMPLETED },
+    })
+    if (!completedBooking) {
+      const reviewBooking = await prisma.booking.create({
+        data: {
+          userId: customer.id,
+          serviceId: cleaning.id,
+          staffId: provider.id,
+          status: BookingStatus.COMPLETED,
+          scheduledAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
+          address: '14 Palm Street, Cairo',
+          notes: 'Completed demo booking for review content.',
+          total: cleaning.basePrice,
+        },
+      })
+      await prisma.review.create({
+        data: {
+          bookingId: reviewBooking.id,
+          userId: customer.id,
+          serviceId: cleaning.id,
+          rating: 5,
+          comment: 'Excellent, on-time service with careful attention to detail.',
+        },
+      })
+    }
   }
 
   await prisma.notification.createMany({
