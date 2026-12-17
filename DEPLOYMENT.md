@@ -17,7 +17,7 @@ direct URL for Prisma migrations. Configure these Vercel Production variables:
 | `JWT_SECRET` | Random, private signing secret |
 | `FRONTEND_URL` | Production site URL |
 | `GEMINI_API_KEY` | Private Google Gemini API key for the Khedma Assistant |
-| `GEMINI_MODEL` | Optional Gemini model override; defaults to `gemini-2.5-flash` |
+| `GEMINI_MODEL` | Optional Gemini model override; defaults to `gemini-3.5-flash-lite` |
 
 Never commit connection strings or JWT secrets. Keep preview environments
 separate from production credentials.
