@@ -5,6 +5,7 @@ import './site.css'
 
 export function Navbar() {
   const [open, setOpen] = useState(false)
+  const isLoggedIn = Boolean(localStorage.getItem('khedma_token'))
   return (
     <header className="nav-shell">
       <Link className="brand" to="/" aria-label="Khedma home">
@@ -19,8 +20,8 @@ export function Navbar() {
       </nav>
       <div className="nav-actions">
         <Link className="icon-button" to="/services" aria-label="Search services"><Search size={18} /></Link>
-        <Link className="login-link" to="/login">Log in</Link>
-        <Link className="primary-small" to="/services">Book a service</Link>
+        <Link className="login-link" to={isLoggedIn ? '/dashboard' : '/login'}>{isLoggedIn ? 'Dashboard' : 'Log in'}</Link>
+        <Link className="primary-small" to={isLoggedIn ? '/dashboard' : '/services'}>{isLoggedIn ? 'Open dashboard' : 'Book a service'}</Link>
         <button className="menu-button" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} aria-controls="main-navigation" onClick={() => setOpen(!open)}>
           {open ? <X size={22} /> : <Menu size={22} />}
         </button>
