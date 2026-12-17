@@ -98,7 +98,7 @@ async function main() {
     })
   }
 
-  if (cleaning) {
+  if (cleaning && !process.env.CI) {
     const completedBooking = await prisma.booking.findFirst({
       where: { userId: customer.id, serviceId: cleaning.id, status: BookingStatus.COMPLETED },
     })
