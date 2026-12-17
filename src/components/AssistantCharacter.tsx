@@ -13,16 +13,18 @@ const welcome: Message = { id: 1, role: 'assistant', content: 'Hi! I’m your Kh
 function EngineerIcon({ small = false }: { small?: boolean }) {
   return <svg className={small ? 'engineer-icon small' : 'engineer-icon'} viewBox="0 0 72 72" role="img" aria-label="Khedma maintenance engineer">
     <circle cx="36" cy="36" r="35" fill="#eaf2ec" />
-    <path d="M18 31c1-12 9-19 18-19s17 7 18 19H18Z" fill="#f2b84b" />
-    <path d="M16 31h40" stroke="#c9822c" strokeWidth="3" strokeLinecap="round" />
+    <path d="M17 30c1-13 9-20 19-20s18 7 19 20H17Z" fill="#f2b84b" />
+    <path d="M15 30h42" stroke="#c9822c" strokeWidth="3" strokeLinecap="round" />
+    <path d="M25 15c5-7 18-8 24 0" stroke="#ffe08a" strokeWidth="3" strokeLinecap="round" />
     <circle cx="36" cy="38" r="14" fill="#d9936d" />
-    <path d="M23 38c1-8 6-12 13-12s12 4 13 12v-5H23v5Z" fill="#3b4b4d" />
+    <path d="M23 38c1-8 6-12 13-12s12 4 13 12v-5H23v5Z" fill="#25383b" />
     <circle cx="31" cy="39" r="1.7" fill="#17202a" /><circle cx="41" cy="39" r="1.7" fill="#17202a" />
     <path d="M32 46c2 2 6 2 8 0" stroke="#8d4d43" strokeWidth="2" fill="none" strokeLinecap="round" />
     <path d="M23 54c4-4 22-4 26 0l5 8H18l5-8Z" fill="#1f6b57" />
     <path d="M28 53H44V58H28Z" fill="#CE3E3E" /><path d="M28 58H44V62H28Z" fill="#F7F8F5" />
     <circle cx="50" cy="53" r="5" fill="#CE3E3E" /><path d="M50 49V57M46 53H54" stroke="#F7F8F5" strokeWidth="1.5" /><path d="M50 53H54" stroke="#111827" strokeWidth="1.5" />
     <path d="M36 53v9M29 56h14" stroke="#f2b84b" strokeWidth="2" />
+    <path d="M14 48l6-6 2 2-6 6-2-2Z" fill="#9AA6A0" /><path d="M18 44l3-4 3 3-4 3-2-2Z" fill="#6B756F" />
   </svg>
 }
 

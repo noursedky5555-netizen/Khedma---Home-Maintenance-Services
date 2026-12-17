@@ -36,7 +36,7 @@
 .hero-visual { height: 520px; position: relative; }
 .photo-frame { position: absolute; right: 0; top: 0; width: 94%; height: 100%; border-radius: 48% 48% 12px 12px; overflow: hidden; background: #dfe6dc; }
 .photo-frame::after { content: ''; position: absolute; inset: 0; background: linear-gradient(140deg, transparent 55%, rgba(23,78,64,.14)); }
-.photo-frame img { width: 100%; height: 100%; object-fit: cover; }
+.photo-frame img { width: 100%; height: 100%; object-fit: cover; object-position: center 34%; }
 .floating-card { position: absolute; z-index: 3; min-width: 188px; background: rgba(255,255,255,.96); border: 1px solid rgba(221,227,220,.8); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; box-shadow: 0 16px 38px rgba(32,58,43,.13); }
 .top-card { top: 74px; left: -10px; }
 .bottom-card { right: -14px; bottom: 54px; }
